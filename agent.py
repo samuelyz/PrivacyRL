@@ -1,0 +1,255 @@
+import sys
+import numpy as np
+import time
+from multiprocessing import Process, Queue, Manager
+from environment import *
+
+MIN_VISITS = 2
+MAX_DIST_FROM_ROOT = 101
+MAX_TREE_SIZE = 20000
+
+class HedgeMDP:
+    """
+    state in HedgeMDP is (#S, #E, #I, #R). Note this is different in the MDPExpert class.
+    """
+    def __init__(self, experts, eps, delta, T) -> None:
+        self.experts = experts
+        self.w_t = np.ones(len(self.experts))
+        self.eta = eps/np.sqrt(32*T*np.log(1/delta))
+
+    def train_experts(self):
+        jobs = []
+        # q = Queue()
+        manager = Manager()
+        return_dict = manager.dict()
+        i = 0
+        for expert in self.experts:
+            # p = Process(target=expert.compute, args=(q,))
+            p = Process(target=expert.compute, args=(i,return_dict))
+            jobs.append(p)
+            p.start()
+            i += 1
+        for p in jobs:
+            p.join()
+        
+        self.experts = list(return_dict.values())
+
+    def update_weights(self, state, action, reward):
+        l_t = np.abs(reward - np.array([x.mean_reward(state, action) for x in self.experts]))
+        d_t = np.exp(-self.eta*l_t)
+        self.w_t = self.w_t * d_t
+    
+    def policy(self, state):
+        # Rows - experts. Columns - actions
+        actions  = [x.expertAction(state) for x in self.experts]
+        p = self.w_t / np.sum(self.w_t)
+        a = np.random.choice(actions, p=p)
+        return a
+
+    def reset(self):
+        for expert in self.experts:
+            expert.reset()
+        self.w_t = np.ones(len(self.experts))
+
+
+class MDPExpert():
+    def __init__(self, model, n_actions, mc_sims = 10, discount = 0.99, horizon = 100, time_limit = 1, explore_bias = 2) -> None:
+        self.horizon            = horizon
+        self.discount           = discount
+        self.explore_bias       = explore_bias
+        self.time_limit         = time_limit
+        self.mc_sims            = mc_sims
+        self.model              = model
+        self.n_actions          = n_actions
+        self.MC_table           = {} # maps hashes to MC_table
+        self.Qt                 = {} # dictionary. Key: state, Val: Array size |A|. Q(state, action) in each element.
+        self.R                  = {} # dictionary. Key: state, Val: Array size |A|. r(state, action) in each element.
+
+    def expertAction(self, state):
+        if state not in self.Qt:
+            return np.random.choice(range(self.n_actions))
+        else:
+            return np.argmax(self.Qt[state])
+
+    # MCTS as policy + interaction loop. Q learn the Q value under a model.
+    def compute(self, procnum, q):
+        start = time.time()
+        env = self.model
+        while (time.time() - start < self.time_limit):
+            # print(time.time() - start)
+            env.reset()
+            (state, reward) = env.get_percept()
+            t = 0
+            while not env.is_end_episode and env.episode_t < 10:
+                # print(t)
+                a = self.search(state)
+                (state, reward) = env.perform_action(a)
+                t += 1
+        
+        # Merge Q values.
+        table = {}
+        norm_ = np.sum([np.power(self.discount, n) for n in range(self.horizon)])
+        for hash_, node in self.MC_table.items():
+            if len(hash_) != (self.model.N + 1):
+                continue
+            else:
+                state = self.hash_state(hash_[:-1])
+                action = hash_[-1]
+                if state not in table:
+                    table[state] = {a:[] for a in range(self.n_actions)}
+
+                table[state][action] += [(node.m_mean/norm_, node.m_visits)]
+
+        for state, a_table in table.items():
+            if state not in self.Qt:
+                self.Qt[state] = np.zeros(self.n_actions)
+
+            for a in range(self.n_actions):
+                if len(a_table[a]) > 0:
+                    Q_estimates = [x[0] for x in a_table[a]]
+                    p = [x[1] for x in a_table[a]]
+                    p = p/np.sum(p)
+                    self.Qt[state][a] = np.average(Q_estimates, weights=p)
+
+        q[procnum] = self
+
+    def mean_reward(self, state, action):
+        return self.R[state][0, action] / self.R[state][1, action]
+
+    def bestQ(self, state):
+        Q_ = []
+        for a in range(self.n_actions):
+            hash_ = state + (a,)
+            if hash_ in self.MC_table:
+                Q_.append(self.MC_table[hash_].m_mean)
+            else:
+                Q_.append(0.0)
+        return np.max(Q_)
+
+    def sample(self, state):
+        node = self.findOrCreateNode(state, False)
+        node.sample(self, 0)
+
+    # Generate an MCTS action.
+    def search(self, state):
+        for t in range(self.mc_sims):
+            self.sample(state)
+        return self.getMCBestAction(state)
+
+    def hash_state(self, state):
+        state = np.array(state)
+        obs = (np.sum((state == sSusceptible).astype(int)), np.sum((state == sExposed).astype(int)),
+            np.sum((state == sInfectious).astype(int)), np.sum((state == sRecovered).astype(int)))
+        return obs
+    
+    def generate_percept(self, hash_):
+        state = hash_[:-1]
+        action = hash_[-1]
+        assert(len(state) == self.model.N)
+        return self.model.sample_percept(state, action)
+
+    def getMCBestAction(self, state):
+        maxQ = -np.inf
+        action = np.random.choice(range(self.n_actions))
+        for a in range(self.n_actions):
+            sa = state + (a,)
+            Q_sa = self.MC_table[sa].m_mean
+            if Q_sa > maxQ:
+                maxQ = Q_sa
+                action = a
+        return action
+
+    def update_reward(self, hash_, r_t):
+        assert(len(hash_) == (self.model.N + 1))
+        state = hash_[:-1]
+        action = hash_[-1]
+        try:
+            r_sa = self.R[state]
+        except KeyError:
+            self.R[state] = np.zeros((2, self.n_actions))
+            r_sa = self.R[state]
+
+        r_sa[0, action] += r_t
+        r_sa[1, action] += 1
+
+    def findNode(self, hash_):
+        try:
+            node = self.MC_table[hash_]
+            return node
+        except KeyError:
+            return None
+
+    def findOrCreateNode(self, hash_, chance_node):
+        try:
+            node = self.MC_table[hash_]
+            return node
+        except KeyError:
+            if len(self.MC_table) < MAX_TREE_SIZE:
+                self.MC_table[hash_] = SearchNode(hash_, chance_node, self.horizon)
+                return self.MC_table[hash_]
+            else:
+                k = np.random.choice(list(self.MC_table.keys()))
+                return self.MC_table[k]
+
+
+
+class SearchNode():
+    def __init__(self, hash_, is_chance_node, horizon, explore_bias = 2.0) -> None:
+        self.m_hash         = hash_
+        self.explore_bias   = explore_bias
+        self.m_horizon      = horizon
+        self.m_chance_node  = is_chance_node
+        self.m_mean         = 0.0
+        self.m_visits       = 0
+
+    def sample(self, agent, dfr):
+        if dfr == agent.horizon:
+            return agent.bestQ(self.m_hash)
+
+        reward = 0.0
+        if self.m_chance_node:
+            (state_new, r_t) = agent.generate_percept(self.m_hash)
+            node = agent.findOrCreateNode(state_new, False)
+            reward += r_t + agent.discount * node.sample(agent, dfr + 1)
+        else:
+            if self.m_visits < MIN_VISITS or dfr >= MAX_DIST_FROM_ROOT:
+                reward = self.playout(self.m_hash, agent, dfr)
+            else:
+                a = self.UCT_Action(agent)
+                hash_ = self.m_hash + (a,)
+                node = agent.findOrCreateNode(hash_, True)
+                reward = node.sample(agent, dfr)
+        
+        lr_ = 1 / (self.m_visits + 1.0)
+        self.m_mean = (1.0 - lr_) * self.m_mean + lr_ * reward
+        self.m_visits += 1
+        return reward
+
+
+    def UCT_Action(self, agent):
+        rng = np.random.default_rng()
+        unexplored_bias = 10000000.0
+        Q_ = np.zeros(agent.n_actions)
+        bias_ = np.zeros(agent.n_actions) + unexplored_bias
+        for a in range(agent.n_actions):
+            hash_ = self.m_hash + (a,)
+            node = agent.findNode(hash_)
+            if node and node.m_visits > 0:
+                N_s = self.m_visits
+                N_sa = node.m_visits
+                Q_[a] = node.m_mean
+                bias_[a] = self.explore_bias * np.sqrt((2*np.log(N_s))/N_sa)
+        
+        norm_ = np.sum([np.power(agent.discount, n) for n in range(self.m_horizon)])
+        a = np.argmax(Q_/norm_ + bias_ + rng.random(size=agent.n_actions)*0.0001)
+        return a
+
+    def playout(self, state, agent, dfr):
+        reward = 0.0
+        discount = agent.discount
+        for i in range(agent.horizon - dfr):
+            a = np.random.choice(range(agent.n_actions))
+            hash_ = state + (a,)
+            (state, r_t) = agent.generate_percept(hash_)
+            reward += np.power(discount, i)*r_t
+        return reward
