@@ -3,6 +3,7 @@ import numpy as np
 import time
 from multiprocessing import Process, Queue, Manager
 from environment import *
+import pickle
 
 MIN_VISITS = 2
 MAX_DIST_FROM_ROOT = 101
@@ -19,12 +20,10 @@ class HedgeMDP:
 
     def train_experts(self):
         jobs = []
-        # q = Queue()
         manager = Manager()
         return_dict = manager.dict()
         i = 0
         for expert in self.experts:
-            # p = Process(target=expert.compute, args=(q,))
             p = Process(target=expert.compute, args=(i,return_dict))
             jobs.append(p)
             p.start()
@@ -51,9 +50,13 @@ class HedgeMDP:
             expert.reset()
         self.w_t = np.ones(len(self.experts))
 
+    def save(self):
+        with open('experts_10.pkl', 'wb') as f:
+            pickle.dump(self.experts, f)
+
 
 class MDPExpert():
-    def __init__(self, model, n_actions, mc_sims = 10, discount = 0.99, horizon = 100, time_limit = 1, explore_bias = 2) -> None:
+    def __init__(self, model, n_actions, mc_sims = 10, discount = 0.99, horizon = 20, time_limit = 1, explore_bias = 2) -> None:
         self.horizon            = horizon
         self.discount           = discount
         self.explore_bias       = explore_bias
@@ -75,17 +78,19 @@ class MDPExpert():
     def compute(self, procnum, q):
         start = time.time()
         env = self.model
+        t = 0
         while (time.time() - start < self.time_limit):
-            # print(time.time() - start)
             env.reset()
             (state, reward) = env.get_percept()
-            t = 0
-            while not env.is_end_episode and env.episode_t < 10:
-                # print(t)
+            
+            while not env.is_end_episode and env.episode_t < 200:
                 a = self.search(state)
                 (state, reward) = env.perform_action(a)
                 t += 1
-        
+
+        train_end = time.time()
+        print(f"{procnum}: train: steps {t}: {train_end - start:.4f}")
+
         # Merge Q values.
         table = {}
         norm_ = np.sum([np.power(self.discount, n) for n in range(self.horizon)])
@@ -100,6 +105,9 @@ class MDPExpert():
 
                 table[state][action] += [(node.m_mean/norm_, node.m_visits)]
 
+        table_end = time.time()
+        # print(f"{procnum}: get table: {table_end - train_end}")
+
         for state, a_table in table.items():
             if state not in self.Qt:
                 self.Qt[state] = np.zeros(self.n_actions)
@@ -111,6 +119,9 @@ class MDPExpert():
                     p = p/np.sum(p)
                     self.Qt[state][a] = np.average(Q_estimates, weights=p)
 
+        Q_end = time.time()
+        # print(f"{procnum}: merge Q: {Q_end - table_end}")
+        print(f"{procnum}: total {Q_end - start:.4f}")
         q[procnum] = self
 
     def mean_reward(self, state, action):
@@ -190,7 +201,6 @@ class MDPExpert():
             else:
                 k = np.random.choice(list(self.MC_table.keys()))
                 return self.MC_table[k]
-
 
 
 class SearchNode():
