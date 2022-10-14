@@ -50,7 +50,7 @@ class SEIR():
         base_action = np.full(self.N, aDoNothing)
         nodes = list(range(self.N))
         count = 1
-        for p in [0.0, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0]:
+        for p in [0.0, 0.2, 0.4, 0.8, 1.0]:
             a = np.copy(base_action)
             a[nodes[:math.floor(p*self.N)]] = aQuarantine
             actions[count] = a
@@ -65,9 +65,8 @@ class SEIR():
             state[self.rng.integers(0, high=self.N)] = sInfectious
         return state
 
-    def generate_reward(self, action):
+    def generate_reward(self, action, w = 0.0):
         state = self.state
-        w = 0.1
         a_cost = np.sum(action == aQuarantine)/self.N
         e_cost = np.sum(((state == sInfectious).astype(int) + (state == sExposed).astype(int)))/self.N
         return 1-(w*a_cost + (1-w)*e_cost)

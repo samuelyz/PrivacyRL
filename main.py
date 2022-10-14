@@ -23,15 +23,17 @@ def run_(N, T, agent, env):
             df.to_csv(rf_name)
         
         a = agent.policy(state)
-        (state, reward) = env.perform_action(a)
-        state = agent.hash_state(state)
+        (obs, reward) = env.perform_action(a)
+        agent.update_weights(state, a, reward)
+        state = agent.hash_state(obs)
         rewards.append(reward)
 
-        msg = f"time  = {t}\n" + \
-              f"a_t   = {a}\n" + \
-              f"s_t+1 = {state}\n" + \
-              f"r_t+1 = {reward:.3f}\n" + \
-              f"avg r = {np.average(rewards[-100:]):.3f}\n" + \
+        msg = f"time    = {t}\n" + \
+              f"a_t     = {a}\n" + \
+              f"s_t+1   = {state}\n" + \
+              f"r_t+1   = {reward:.3f}\n" + \
+              f"weights = {agent.get_weights()}\n" +\
+              f"avg r   = {np.average(rewards[-100:]):.3f}\n" + \
               f"---\n"
         logfile.write(msg)
     
@@ -75,13 +77,26 @@ def test_run():
     run_(1000, 200, agent, env)
 
 
+"""
+H - episode length
+T - Total steps
+K - number of models
+N - population size
+"""
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('-t', '--train', help="Train or load boolean")
     args = parser.parse_args()
     train_ = int(args.train)
 
-    K = 10; eps = 2; delta = 0.01; N = 200000; T = 200; t_limit=7200
+    eps     = 2
+    delta   = 0.01
+    K       = 10
+    T       = 200000
+    H       = 200
+    t_limit = 120
+
     if train_:
         train_evaluate(K, eps, delta, N, T, t_limit)
     else:

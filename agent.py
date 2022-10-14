@@ -6,7 +6,7 @@ from multiprocessing import Process, Queue, Manager
 from environment import *
 import pickle
 
-MIN_VISITS = 2
+MIN_VISITS = 5
 MAX_DIST_FROM_ROOT = 101
 MAX_TREE_SIZE = 20000
 
@@ -46,11 +46,11 @@ class HedgeMDP(Agent):
     """
     state in HedgeMDP is (#S, #E, #I, #R). Note this is different in the MDPExpert class.
     """
-    def __init__(self, experts, eps, delta, T) -> None:
+    def __init__(self, experts, N, eps, delta, T) -> None:
         self.name = 'hedge_agent'
         self.experts = experts
         self.w_t = np.ones(len(self.experts))
-        self.eta = eps/np.sqrt(32*T*np.log(1/delta))
+        self.eta = (N*eps)/np.sqrt(32*T*np.log(1/delta))
 
     def train_experts(self):
         jobs = []
@@ -67,8 +67,15 @@ class HedgeMDP(Agent):
         
         self.experts = list(return_dict.values())
 
+    def get_weights(self):
+        w_map = {}
+        for i in range(self.experts):
+            w_map[self.experts[i].id] = self.w_t[i]
+        return w_map
+
     def update_weights(self, state, action, reward):
         l_t = np.abs(reward - np.array([x.mean_reward(state, action) for x in self.experts]))
+        # l_t = 1 - np.array([x.mean_reward(state, action) for x in self.experts])
         d_t = np.exp(-self.eta*l_t)
         self.w_t = self.w_t * d_t
     
@@ -320,9 +327,9 @@ class SearchNode():
         return reward
 
 
-def init_agent(K, eps, delta, T, t_limit = 10, train=True, fnames = ['experts.pkl', 'true_expert.pkl']):
+def init_agent(eps, delta, T, t_limit = 10, train=True, models = None, fnames = ['experts.pkl', 'true_expert.pkl']):
     if train:
-        models = init_K_models(num_models=K)
+        assert(models != None)
         true_id = models[-1].id
         experts = [MDPExpert(x, len(x.actions), time_limit=t_limit) for x in models]
         agent = HedgeMDP(experts, eps=eps, delta=delta, T=T)
