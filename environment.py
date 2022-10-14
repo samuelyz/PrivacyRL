@@ -25,6 +25,7 @@ aDoNothing          = action_enum.DoNothing
 
 class SEIR():
     def __init__(self, options) -> None:
+        self.id                 = options['id']
         self.rng                = np.random.default_rng(None)
         self.options            = options
         self.A                  = copy.deepcopy(options['adj-matrix'])
@@ -68,16 +69,12 @@ class SEIR():
         state = self.state
         w = 0.1
         a_cost = np.sum(action == aQuarantine)/self.N
-        e_cost = ((state == sInfectious).astype(int) + (state == sExposed).astype(int))/self.N
+        e_cost = np.sum(((state == sInfectious).astype(int) + (state == sExposed).astype(int)))/self.N
         return 1-(w*a_cost + (1-w)*e_cost)
 
     def generate_observation(self):
         state = self.state
         return tuple(self.state)
-        # N = self.N
-        # obs = (np.sum((state == sSusceptible).astype(int)), np.sum((state == sExposed).astype(int)),
-        #     np.sum((state == sInfectious).astype(int)), np.sum((state == sRecovered).astype(int)))
-        # return obs
 
     def histogram(self):
         state = self.state
@@ -139,8 +136,11 @@ class SEIR():
         return self.percept
 
     def sample_reward(self, state, a):
-        cost_ = (state == sInfectious).astype(int) + (state == sExposed).astype(int)
-        return 1-np.sum(cost_)/self.N
+        action = self.actions[a]
+        w = 0.1
+        a_cost = np.sum(action == aQuarantine)/self.N
+        e_cost = np.sum(((state == sInfectious).astype(int) + (state == sExposed).astype(int)))/self.N
+        return 1-(w*a_cost + (1-w)*e_cost)
 
     def sample_percept(self, state, a):
         rng = np.random.default_rng()
@@ -200,9 +200,9 @@ def SEIR_Undo():
         self.episode_t          = model.episode_t
 
 
-def init_K_models(num_models, N = 100):
+def init_K_models(num_models, mu = [0.2, 0.3, 0.08, 0.01], N = 100):
     models = []
-    mu = np.array([0.2, 0.3, 0.08, 0.01])
+    mu = np.array(mu)
     params = np.random.normal(mu, mu/3, size=(num_models-1,4))
     params = np.vstack([params, mu])
     while True:
@@ -210,7 +210,7 @@ def init_K_models(num_models, N = 100):
             break
         params = np.random.normal(mu, mu/3, size=(num_models-1,4))
         params = np.vstack([params, mu])
-    np.random.shuffle(params)
+    # np.random.shuffle(params)
 
     # G = nx.complete_graph(N)
     G = nx.watts_strogatz_graph(N, 5, 0.1)
@@ -221,10 +221,13 @@ def init_K_models(num_models, N = 100):
             'episode-length': 1000
             }
 
+    id_ = 0
     for p in params:
+        options['id'] = id_
         options['parameters'] = p
         models.append(SEIR(options))
-    
+        id_ += 1
+
     return models
     
 

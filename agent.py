@@ -1,4 +1,5 @@
 import sys
+import matplotlib.pyplot as plt
 import numpy as np
 import time
 from multiprocessing import Process, Queue, Manager
@@ -9,11 +10,44 @@ MIN_VISITS = 2
 MAX_DIST_FROM_ROOT = 101
 MAX_TREE_SIZE = 20000
 
-class HedgeMDP:
+class Agent:
+    def __init__(self) -> None:
+        pass
+
+    def hash_state(self, state):
+        state = np.array(state)
+        obs = (np.sum((state == sSusceptible).astype(int)), np.sum((state == sExposed).astype(int)),
+            np.sum((state == sInfectious).astype(int)), np.sum((state == sRecovered).astype(int)))
+        return obs
+
+    def policy(self, state):
+        pass
+
+class MBAgent(Agent):
+    def __init__(self, expert) -> None:
+        self.name = 'best_agent'
+        self.expert = expert
+
+    def policy(self, state):
+        a = self.expert.expertAction(state)
+        return a
+
+class RandomAgent(Agent):
+    def __init__(self, n_actions) -> None:
+        self.name = 'random_agent'
+        self.n_actions = n_actions
+
+    def policy(self, state):
+        a = np.random.choice(range(self.n_actions))
+        return a
+
+
+class HedgeMDP(Agent):
     """
     state in HedgeMDP is (#S, #E, #I, #R). Note this is different in the MDPExpert class.
     """
     def __init__(self, experts, eps, delta, T) -> None:
+        self.name = 'hedge_agent'
         self.experts = experts
         self.w_t = np.ones(len(self.experts))
         self.eta = eps/np.sqrt(32*T*np.log(1/delta))
@@ -38,6 +72,9 @@ class HedgeMDP:
         d_t = np.exp(-self.eta*l_t)
         self.w_t = self.w_t * d_t
     
+    def update_agent(self, state, action, reward):
+        self.update_weights(state, action, reward)
+
     def policy(self, state):
         # Rows - experts. Columns - actions
         actions  = [x.expertAction(state) for x in self.experts]
@@ -50,23 +87,35 @@ class HedgeMDP:
             expert.reset()
         self.w_t = np.ones(len(self.experts))
 
-    def save(self):
-        with open('experts_10.pkl', 'wb') as f:
+    def save(self, true_id, fnames = ['experts.pkl', 'true_expert.pkl']):
+        with open(fnames[0], 'wb') as f:
             pickle.dump(self.experts, f)
+        
+        true_expert = None
+        for i in range(len(self.experts)):
+            if self.experts[i].model.id == true_id:
+                true_expert = self.experts[i]
+                break
+
+        assert(true_expert != None)
+        with open(fnames[1], 'wb') as f:
+            pickle.dump(true_expert, f)
 
 
 class MDPExpert():
-    def __init__(self, model, n_actions, mc_sims = 10, discount = 0.99, horizon = 20, time_limit = 1, explore_bias = 2) -> None:
+    def __init__(self, model, n_actions, mc_sims = 10, discount = 0.99, horizon = 200, time_limit = 1, explore_bias = 2) -> None:
         self.horizon            = horizon
         self.discount           = discount
         self.explore_bias       = explore_bias
         self.time_limit         = time_limit
         self.mc_sims            = mc_sims
         self.model              = model
+        self.id                 = self.model.id
         self.n_actions          = n_actions
         self.MC_table           = {} # maps hashes to MC_table
         self.Qt                 = {} # dictionary. Key: state, Val: Array size |A|. Q(state, action) in each element.
         self.R                  = {} # dictionary. Key: state, Val: Array size |A|. r(state, action) in each element.
+        self.avg_rewards        = []
 
     def expertAction(self, state):
         if state not in self.Qt:
@@ -78,18 +127,24 @@ class MDPExpert():
     def compute(self, procnum, q):
         start = time.time()
         env = self.model
+
         t = 0
         while (time.time() - start < self.time_limit):
             env.reset()
             (state, reward) = env.get_percept()
             
+            epi_rewards = []
+            epi_start = time.time()
             while not env.is_end_episode and env.episode_t < 200:
                 a = self.search(state)
                 (state, reward) = env.perform_action(a)
-                t += 1
-
-        train_end = time.time()
-        print(f"{procnum}: train: steps {t}: {train_end - start:.4f}")
+                epi_rewards.append(reward)
+            # print(epi_rewards)
+            
+            t += 1
+            epi_end = time.time()
+            self.avg_rewards.append(np.average(epi_rewards))
+            print(f"{procnum}: time {epi_end - epi_start:.2f}: agent {self.id}: episode {t}: epi reward: {np.average(epi_rewards):.4f}")
 
         # Merge Q values.
         table = {}
@@ -105,9 +160,6 @@ class MDPExpert():
 
                 table[state][action] += [(node.m_mean/norm_, node.m_visits)]
 
-        table_end = time.time()
-        # print(f"{procnum}: get table: {table_end - train_end}")
-
         for state, a_table in table.items():
             if state not in self.Qt:
                 self.Qt[state] = np.zeros(self.n_actions)
@@ -119,9 +171,7 @@ class MDPExpert():
                     p = p/np.sum(p)
                     self.Qt[state][a] = np.average(Q_estimates, weights=p)
 
-        Q_end = time.time()
-        # print(f"{procnum}: merge Q: {Q_end - table_end}")
-        print(f"{procnum}: total {Q_end - start:.4f}")
+        print(f"{procnum} end: improvement: {self.avg_rewards[-1] - self.avg_rewards[0]}")
         q[procnum] = self
 
     def mean_reward(self, state, action):
@@ -164,7 +214,10 @@ class MDPExpert():
         action = np.random.choice(range(self.n_actions))
         for a in range(self.n_actions):
             sa = state + (a,)
-            Q_sa = self.MC_table[sa].m_mean
+            if sa in self.MC_table:
+                Q_sa = self.MC_table[sa].m_mean
+            else:
+                Q_sa = 0.0
             if Q_sa > maxQ:
                 maxQ = Q_sa
                 action = a
@@ -199,6 +252,7 @@ class MDPExpert():
                 self.MC_table[hash_] = SearchNode(hash_, chance_node, self.horizon)
                 return self.MC_table[hash_]
             else:
+                # ! CHECK
                 k = np.random.choice(list(self.MC_table.keys()))
                 return self.MC_table[k]
 
@@ -214,7 +268,8 @@ class SearchNode():
 
     def sample(self, agent, dfr):
         if dfr == agent.horizon:
-            return agent.bestQ(self.m_hash)
+            # return agent.bestQ(self.m_hash)
+            return 0.0
 
         reward = 0.0
         if self.m_chance_node:
@@ -263,3 +318,35 @@ class SearchNode():
             (state, r_t) = agent.generate_percept(hash_)
             reward += np.power(discount, i)*r_t
         return reward
+
+
+def init_agent(K, eps, delta, T, t_limit = 10, train=True, fnames = ['experts.pkl', 'true_expert.pkl']):
+    if train:
+        models = init_K_models(num_models=K)
+        true_id = models[-1].id
+        experts = [MDPExpert(x, len(x.actions), time_limit=t_limit) for x in models]
+        agent = HedgeMDP(experts, eps=eps, delta=delta, T=T)
+        agent.train_experts()
+        agent.save(true_id)
+
+        for i in range(len(agent.experts)):
+            if agent.experts[i].id == true_id:
+                true_expert = agent.experts[i]
+
+        # Plot learning curves
+        fig, ax = plt.subplots(1,1)
+        for expert in agent.experts:
+            ax.plot(expert.avg_rewards, label = f'{expert.id}')
+            ax.legend(loc='lower right')
+            ax.set_title('Expert avg reward during learning')
+            fig.savefig('./experts_learning_curves.pdf')
+
+    else:
+        assert(fnames != None)
+        with open(fnames[0], 'rb') as f:
+            experts = pickle.load(f)
+        with open(fnames[1], 'rb') as f:
+            true_expert = pickle.load(f)
+        agent = HedgeMDP(experts, eps=eps, delta=delta, T=T)
+
+    return agent, true_expert

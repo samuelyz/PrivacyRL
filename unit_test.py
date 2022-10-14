@@ -17,9 +17,7 @@ def expert_init():
     M = q.get()
 
 
-def agent_init():
-    N = 10
-    models = init_K_models(num_models=N)
+def agent_init(models):
     experts = [MDPExpert(x, len(x.actions)) for x in models]
     agent = HedgeMDP(experts, eps=2, delta=0.01, T=200)
 
@@ -30,16 +28,28 @@ def agent_init():
 
     print(f"{N} models: {t}")
 
-    # agent.save()
+    agent.save()
 
-    # with open('experts_10.pkl', 'rb') as f:
-    #     experts = pickle.load(f)
+
+def true_model_test():
+    N = 10
+    models = init_K_models(num_models=N)
+    true_model = models[-1]
+    # agent_init(models)
+    with open('experts_10.pkl', 'rb') as f:
+        experts = pickle.load(f)
+
+    for i in range(len(experts)):
+        Qt = experts[i].Qt
+        states = list(Qt.keys())
+
+        if np.allclose(experts[i].model.params,true_model.params):
+            print(true_model.id, experts[i].model.id)
 
 
 if __name__ == "__main__":
-    agent_init()
-    # with open('experts_10.pkl', 'rb') as f:
-    #     experts = pickle.load(f)
+    agent, best_expert = init_agent(N=10, eps=2, delta=0.01, T=200)
+    for i in agent.experts:
+        print(i.model.params)
 
-    # for i in range(len(experts)):
-    #     print(len(experts[i].Qt))
+    print(best_expert.model.params)
