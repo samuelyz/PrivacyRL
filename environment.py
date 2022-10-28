@@ -22,8 +22,12 @@ aQuarantine         = action_enum.Quarantine
 aVaccinate          = action_enum.Vaccinate
 aDoNothing          = action_enum.DoNothing
 
+class Environment():
+    def __init__(self) -> None:
+        pass
 
-class SEIR():
+
+class SEIR(Environment):
     def __init__(self, options) -> None:
         self.id                 = options['id']
         self.rng                = np.random.default_rng(None)
@@ -74,6 +78,9 @@ class SEIR():
     def generate_observation(self):
         state = self.state
         return tuple(self.state)
+
+    def hash(self, state):
+        return np.sum(state == sInfectious), np.sum(state == sExposed), np.sum(state == sInfectious), np.sum(state == sRecovered)
 
     def histogram(self):
         state = self.state
@@ -176,7 +183,15 @@ class SEIR():
         reward = self.sample_reward(state_new, a)
         return (tuple(state_new), reward)
 
-
+    def is_terminal_state(self, s: tuple) -> bool:
+        state = np.array(s)
+        if ((np.sum(state == sInfectious) + np.sum(state == sExposed)) == 0):
+            return True
+        else:
+            return False
+    
+    def terminal_reward(self) -> float:
+        return 2.0 * self.N
 
     def reset(self):
         self.resistance         = 1
