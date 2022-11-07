@@ -131,3 +131,7 @@ dmypy.json
 *.csv
 *.pkl
 *.pdf
+
+
+Old/*
+Non/*

@@ -1,0 +1,209 @@
+import math
+import random
+import numpy as np
+import gymnasium as gym
+import torch
+
+import util
+
+from gymnasium import spaces
+from typing import Tuple, NewType
+
+status_enum = util.enum('Susceptible', 'Exposed', 'Infectious', 'Recovered')
+action_enum = util.enum('DoNothing', 'Vaccinate', 'Quarantine')
+obs_enum = util.enum('Negative', 'Positive', 'Unknown')
+
+
+sSusceptible        = status_enum.Susceptible
+sExposed            = status_enum.Exposed
+sInfectious         = status_enum.Infectious
+sRecovered          = status_enum.Recovered
+
+oPositive           = obs_enum.Positive
+oNegative           = obs_enum.Negative
+oUnknown            = obs_enum.Unknown
+
+aQuarantine         = action_enum.Quarantine
+aVaccinate          = action_enum.Vaccinate
+aDoNothing          = action_enum.DoNothing
+
+
+class SEIR(gym.Env):
+
+    def __init__(self, cfg = None) -> None:
+        super().__init__()
+
+        # Config settings
+        assert(cfg)
+        self.id                 = cfg.id
+        self.num_actions        = cfg.n_actions
+        if cfg.g_file.endswith('npz'):
+            container = np.load(cfg.g_file, allow_pickle = True)
+            dat = [container[x].item() for x in container.files]
+            self.A              = dat[0]
+        else:
+            self.A              = np.load(cfg.g_file)
+        self.episode_length     = cfg.episode_length
+        self.params             = cfg.parameters
+        self.init_infectious    = cfg.init_infectious
+        self.reset_method       = cfg.reset_method
+        self.w                  = cfg.weighting
+        self.N                  = self.A.shape[0]
+
+        # Initialize
+        self.state              = self.init_state()
+        self.action_map         = self.init_actions(self.num_actions)
+        self.t                  = 0
+        self.action_space       = spaces.Discrete(self.num_actions)
+        self.observation_space  = spaces.Box(low = 0.0, high = 1.0, shape=(4,), dtype=np.float32)
+
+    def step(self, action):
+        # Step environment
+        a = self.decode_action(action)
+        s = self.transition_state(a)
+
+        # Check for termination
+        done = self.is_terminal(s)
+        trunc = self.t >= self.episode_length
+
+        # Generate percept, udpate time count, return
+        obs, reward = self.generate_percept(s, a)
+        self.t += 1
+
+        return obs, reward, done, trunc, None
+
+    def observation_dimensions(self):
+        return 4
+
+    def reset(self):
+        self.state = self.init_state()
+        self.t = 0
+        obs = self.generate_observation(self.state)
+        return obs, None
+    
+    def render(self):
+        pass
+
+    def decode_action(self, a):
+        return self.action_map[a]
+
+    def display_action(self, a):
+        action = self.decode_action(a)
+        A = np.array([np.sum(action == aDoNothing), np.sum(action == aQuarantine)])
+        return A / self.N
+
+    def is_terminal(self, state):
+        return (np.sum(state == sInfectious) + np.sum(state == sExposed)) == 0
+
+    def generate_percept(self, state, action):
+        obs = self.generate_observation(state)
+        reward = self.generate_reward(state, action)
+        return obs, reward
+
+    def generate_reward(self, state, action):
+        if not self.is_terminal(state):
+            a_cost = np.sum(action == aQuarantine) / self.N
+            e_cost = (np.sum(state == sExposed) + np.sum(state == sInfectious)) / self.N
+            return -(self.w * a_cost + (1-self.w)*e_cost)
+        else:
+            return 2.0
+
+    def generate_observation(self, state):
+        obs = np.array((np.sum(state == sSusceptible), np.sum(state == sExposed), \
+            np.sum(state == sInfectious), np.sum(state == sRecovered)), dtype=np.float32)
+        return obs / self.N
+
+    def transition_state(self, action):
+        beta, sigma, gamma, xi = self.params
+
+        rng = self.np_random
+        states = self.state
+        states = states.reshape(1, -1)
+        state_new = np.copy(states)
+
+        rands = rng.random(size = states.shape[1], dtype=np.float32)
+        i_ind = (states == sInfectious)
+        nq_ind = (action != aQuarantine)  # non-quarantined nodes
+
+        # S -- (\beta) --> E
+        # excluding quarantined infectious neighbours
+        K = self.A.dot(np.logical_and(i_ind, nq_ind).T.astype(np.uint32)).T 
+        q = 1. - beta
+        pr = (1. - np.power(q, K, dtype=np.float32)); del q, K
+        s2e_ind = np.logical_and.reduce([rands < pr, states == sSusceptible, nq_ind.reshape(1, -1)]); del pr
+        state_new[s2e_ind] = sExposed; del s2e_ind
+
+        # E -- (\sigma) --> I
+        e2i_ind = np.logical_and(rands < sigma, states == sExposed)
+        state_new[e2i_ind] = sInfectious; del e2i_ind
+        
+        # I -- (\gamma) --> R
+        i2r_ind = np.logical_and(rands < gamma, i_ind); del i_ind
+        state_new[i2r_ind] = sRecovered; del i2r_ind
+
+        # R -- (\xi) --> S
+        r2s_ind = np.logical_and(rands < xi, states == sRecovered)
+        state_new[r2s_ind] = sSusceptible
+
+        # Store new state
+        state_new = np.squeeze(state_new)
+        self.state = state_new
+
+        return self.state
+
+    def init_actions(self, num_actions):
+        action_map = {}
+        base_action = np.full(self.N, aDoNothing)
+        nodes = list(range(self.N))
+        random.shuffle(nodes)
+        count = 0
+        for p in np.linspace(0, 1.0, num_actions):
+            a = np.copy(base_action)
+            a[nodes[:math.floor(p*self.N)]] = aQuarantine
+            action_map[count] = a
+            count += 1
+        return action_map
+
+    def init_state(self):
+        method = self.reset_method
+        N = self.init_infectious
+
+        if method == "normal":
+            return self.normal_state_init(N)
+        elif method == "randomize":
+            rng = self.np_random
+            if rng.random() < 0.7:
+                return self.normal_state_init(N)
+            return self.random_state_init()
+
+    def random_state_init(self):
+        P = np.random.uniform(low=0.3, high=0.48)
+        Q = np.random.uniform(low=0.3, high=0.4)
+        state = np.random.choice([sSusceptible, sExposed, sInfectious, sRecovered],
+                                 size=self.N, p = [P, 0.5-Q, Q, 0.5-P], dtype=np.float32)
+        return state
+
+    def normal_state_init(self, n):
+        state = np.zeros(self.N).astype(np.float32)
+        state[:] = sSusceptible
+        for i in range(n):
+            state[self.np_random.integers(0, high=self.N)] = sInfectious
+        return state
+
+class SEIR_Tensor(SEIR):
+
+    def __init__(self, cfg=None) -> None:
+        super().__init__(cfg)
+
+    def step(self, action):
+        obs, reward, done, trunc, _ = super().step(action)
+        obs = torch.from_numpy(obs).unsqueeze(0)
+        reward = torch.tensor([reward], dtype = torch.float32)
+
+        return obs, reward, done, trunc, None
+
+    def reset(self):
+        obs, _ = super().reset()
+        obs = torch.from_numpy(obs).unsqueeze(0)
+        return obs, None
+

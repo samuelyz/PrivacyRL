@@ -2,7 +2,12 @@ import random
 import collections
 import struct
 import numpy as np
+import pickle
 IterableUserDict = collections.UserDict
+
+from typing import Type, NewType, Tuple, Dict, Any, List
+from numpy.typing import ArrayLike
+
 
 def enum(*sequential, **named):
     """ Define an enumeration type helper, since the operation of this codebase depends heavily on enumeration types.
