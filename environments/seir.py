@@ -3,6 +3,7 @@ import random
 import numpy as np
 import gymnasium as gym
 import torch
+import networkx as nx
 
 import util
 
@@ -37,12 +38,12 @@ class SEIR(gym.Env):
         assert(cfg)
         self.id                 = cfg.id
         self.num_actions        = cfg.n_actions
-        if cfg.g_file.endswith('npz'):
-            container = np.load(cfg.g_file, allow_pickle = True)
-            dat = [container[x].item() for x in container.files]
-            self.A              = dat[0]
-        else:
-            self.A              = np.load(cfg.g_file)
+
+        assert(cfg.g_file.endswith('npz')), 'adj. matrix file must be .npz extension'
+        container = np.load(cfg.g_file, allow_pickle = True)
+        dat = [container[x].item() for x in container.files]
+        self.A                  = dat[0]
+        
         self.episode_length     = cfg.episode_length
         self.params             = cfg.parameters
         self.init_infectious    = cfg.init_infectious
@@ -152,9 +153,17 @@ class SEIR(gym.Env):
         return self.state
 
     def init_actions(self, num_actions):
+        """
+        Actions as subsets of best degree centrality nodes.
+        """
+        G = nx.from_scipy_sparse_array(self.A)
+        d_centrality = sorted(nx.degree_centrality(G).items(),
+                             key = lambda x: x[1], reverse = True)
+        dc_nodes = [x[0] for x in d_centrality]
+
         action_map = {}
         base_action = np.full(self.N, aDoNothing)
-        nodes = list(range(self.N))
+        nodes = dc_nodes
         random.shuffle(nodes)
         count = 0
         for p in np.linspace(0, 1.0, num_actions):
@@ -180,7 +189,8 @@ class SEIR(gym.Env):
         P = np.random.uniform(low=0.3, high=0.48)
         Q = np.random.uniform(low=0.3, high=0.4)
         state = np.random.choice([sSusceptible, sExposed, sInfectious, sRecovered],
-                                 size=self.N, p = [P, 0.5-Q, Q, 0.5-P], dtype=np.float32)
+                                 size=self.N, p = [P, 0.5-Q, Q, 0.5-P])
+        state = state.astype(np.float32)
         return state
 
     def normal_state_init(self, n):
@@ -207,3 +217,18 @@ class SEIR_Tensor(SEIR):
         obs = torch.from_numpy(obs).unsqueeze(0)
         return obs, None
 
+
+def generate_SEIR_parameters(base_params, K):
+    params = []
+    mu = np.array(base_params)
+
+    params = np.random.normal(mu, mu/3, size=(K-1,4))
+
+    # Loop to ensure SEIR parameters make sense
+    while True:
+        if np.all(params > 0) and np.all(params < 1.0):
+            break
+        params = np.random.normal(mu, mu/3, size=(K-1,4))
+
+    params = np.vstack([mu, params])
+    return params

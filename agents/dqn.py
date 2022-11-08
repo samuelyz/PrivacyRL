@@ -5,7 +5,7 @@ import torchvision.transforms as T
 
 class DQN(nn.Module):
 
-    def __init__(self, input, hidden_size, output, size = 3) -> None:
+    def __init__(self, input, hidden_size, output, size = 6) -> None:
         super(DQN, self).__init__()
 
         layers = []
