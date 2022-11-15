@@ -9,7 +9,7 @@ from itertools import count
 
 import torch
 
-from environments.seir import SEIR_Tensor
+from environments.seir import SEIR_Tensor, Private_SEIR_Tensor
 from agents.dqn_agent import DQNAgent
 
 def update_agent_config(env, agent_cfg):
@@ -21,7 +21,11 @@ def update_agent_config(env, agent_cfg):
 
 
 def train(agent_cfg, env_cfg, run_cfg):
-    env = SEIR_Tensor(env_cfg)
+    if run_cfg.experiment == "DiffPrivacy":
+        print("Private_SEIR")
+        env = Private_SEIR_Tensor(env_cfg)
+    else:
+        env = SEIR_Tensor(env_cfg)
     agent_cfg = update_agent_config(env, agent_cfg)
     agent = DQNAgent(agent_cfg)
     train_loop(agent, env, run_cfg)
@@ -79,13 +83,12 @@ def train_loop(agent, env, cfg):
                 break
             state = next_state
 
-        logging.info(
-            f"\nepisode     : {episode_t}\n" + \
+        msg = f"\nepisode     : {episode_t}\n" + \
             f"length      : {t}\n" + \
             f"total reward: {np.sum(rewards):.3f}\n" + \
             f"average reward: {np.mean(rewards):.3f}\n"
-        )
-        
+
+        logging.info(msg)
         episode_t += 1
 
         episode_durations.append(t)

@@ -28,6 +28,7 @@ aQuarantine         = action_enum.Quarantine
 aVaccinate          = action_enum.Vaccinate
 aDoNothing          = action_enum.DoNothing
 
+torch.set_printoptions(precision=3, sci_mode=False)
 
 class SEIR(gym.Env):
 
@@ -216,6 +217,68 @@ class SEIR_Tensor(SEIR):
         obs, _ = super().reset()
         obs = torch.from_numpy(obs).unsqueeze(0)
         return obs, None
+
+
+class Private_SEIR_Tensor(SEIR):
+
+    """
+    Wrapper around SEIR environment that produces a differentially private
+    observation and reward.
+
+    Observations are generated via sampling. Suppose we can sample k times. For 
+    each category C in (S, E, I, R), we use the SCQ mechanism to privately 
+    answer a query of Ind(i == C), where i is an individual drawn uniformly from
+    the underlying observation and Ind is an indicator function. We then return
+    the mean for each category.
+
+    Rewards:
+    - Do we need to privatise rewards? TODO
+    - Does R(p_obs, a) work? I think so.
+
+
+    """
+    def __init__(self, cfg=None) -> None:
+        super().__init__(cfg)
+        # NOTE: acc and k depend on (eps, delta) privacy parameters
+        self.acc    = float(cfg.acc)
+        self.k      = int(cfg.k)
+
+    def step(self, action):
+        obs, reward, done, trunc, _ = super().step(action)
+        obs, reward = self.privatise(obs, reward, action)
+        obs = torch.from_numpy(obs).unsqueeze(0)
+        reward = torch.tensor([reward], dtype = torch.float32)
+        return obs, reward, done, trunc, None
+
+
+    def privatise(self, obs, reward, action, privatise_reward = False):
+
+        # Privatise observation using SCQ Mechanism.
+        p_obs = np.zeros(4, dtype=np.float32)
+        for status in [sSusceptible, sExposed, sInfectious, sRecovered]:
+            # Sample the underlying state according to the distribution of each 
+            # category. Equivalent to sampling form underlying state.
+            sample_ = np.random.choice([sSusceptible, sExposed, sInfectious, sRecovered], p=obs, size = int(self.k / 4))
+            private_query = self.SCQ_Mechanism((sample_ == status), self.acc)
+            p_obs[status] = np.sum(private_query) / (self.k / 4)
+        
+        # Privatise Reward by computing reward over privatised state.
+        if privatise_reward:
+            sample_state = np.random.choice([sSusceptible, sExposed, sInfectious, sRecovered], p = p_obs, size = self.N)
+            reward = self.generate_reward(sample_state, action)
+
+        return p_obs, reward
+
+    def SCQ_Mechanism(self, query, alpha):
+        p = np.random.rand(query.shape[0])
+        query[p < alpha] = 1-query[p < alpha]
+        return query
+
+    def reset(self):
+        obs, _ = super().reset()
+        obs = torch.from_numpy(obs).unsqueeze(0)
+        return obs, None
+
 
 
 def generate_SEIR_parameters(base_params, K):

@@ -44,11 +44,12 @@ def make_directory(path):
 
 
 def run(params, exp_name, env_cfg, device):
-    dir_path = 'experiments/' + exp_name
+    dir_path = '/mnt/' + exp_name
     make_directory(dir_path)
     logging_config(dir_path)
 
     run_cfg = AttrDict({
+        "experiment": "Normal",
         "train_steps": 2e6,
         "device": device,
         "folder": dir_path
@@ -78,10 +79,10 @@ def run(params, exp_name, env_cfg, device):
     with open(config_file, "w") as f:
         json.dump(cfg, f)
 
-    train(agent_cfg, env_cfg, run_cfg)    
+    train(agent_cfg, env_cfg, run_cfg)
 
 
-def grid_search(exp_name, env_cfg, n = 10, device="cuda:3"):
+def grid_search(exp_name, env_cfg, n = 12, device="cuda:3"):
     discount_factors = [0.99, 0.999]
     target_updates = [200, 400, 800, 1600]
     buffer_size = [5000, 10000]
@@ -105,6 +106,7 @@ def logging_config(path):
 
 
 if __name__ == "__main__":
+
     parser = argparse.ArgumentParser()
     parser.add_argument("-n", "--name", help="experiment name")
     parser.add_argument("-e", "--environment", help="Choose from: env_100_w0\n \
@@ -124,3 +126,4 @@ if __name__ == "__main__":
     exp_name = args.name
 
     grid_search(exp_name, env_cfg)
+
