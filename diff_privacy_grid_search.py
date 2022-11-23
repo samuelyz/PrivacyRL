@@ -88,6 +88,7 @@ def differential_privacy_grid_search(exp_name, env_cfg, device, n = 12):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("-g", "--gpu", help="gpu number.")
     parser.add_argument("-n", "--name", help="experiment name")
     parser.add_argument("-e", "--environment", help="Choose from: env_100_w0\n \
                                                                   env_100_w05\n \
@@ -104,5 +105,6 @@ if __name__ == "__main__":
 
     env_cfg = eval(args.environment)
     exp_name = args.name
+    device_string = f"cuda:{args.gpu}"
 
-    differential_privacy_grid_search(exp_name, env_cfg, device="cuda:1")
+    differential_privacy_grid_search(exp_name, env_cfg, device="cuda:0")

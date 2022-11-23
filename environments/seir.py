@@ -1,9 +1,14 @@
 import math
 import random
 import numpy as np
+import cupy as cp
 import gymnasium as gym
 import torch
 import networkx as nx
+
+import os
+import sys
+sys.path.insert(0, os.getcwd())
 
 import util
 
@@ -44,7 +49,6 @@ class SEIR(gym.Env):
         container = np.load(cfg.g_file, allow_pickle = True)
         dat = [container[x].item() for x in container.files]
         self.A                  = dat[0]
-        
         self.episode_length     = cfg.episode_length
         self.params             = cfg.parameters
         self.init_infectious    = cfg.init_infectious
@@ -132,7 +136,7 @@ class SEIR(gym.Env):
         K = self.A.dot(np.logical_and(i_ind, nq_ind).T.astype(np.uint32)).T 
         q = 1. - beta
         pr = (1. - np.power(q, K, dtype=np.float32)); del q, K
-        s2e_ind = np.logical_and.reduce([rands < pr, states == sSusceptible, nq_ind.reshape(1, -1)]); del pr
+        s2e_ind = np.logical_and(rands < pr, states == sSusceptible, nq_ind.reshape(1, -1)); del pr
         state_new[s2e_ind] = sExposed; del s2e_ind
 
         # E -- (\sigma) --> I
@@ -201,84 +205,54 @@ class SEIR(gym.Env):
             state[self.np_random.integers(0, high=self.N)] = sInfectious
         return state
 
-class SEIR_Tensor(SEIR):
 
-    def __init__(self, cfg=None) -> None:
-        super().__init__(cfg)
-
-    def step(self, action):
-        obs, reward, done, trunc, _ = super().step(action)
-        obs = torch.from_numpy(obs).unsqueeze(0)
-        reward = torch.tensor([reward], dtype = torch.float32)
-
-        return obs, reward, done, trunc, None
-
-    def reset(self):
-        obs, _ = super().reset()
-        obs = torch.from_numpy(obs).unsqueeze(0)
-        return obs, None
-
-
-class Private_SEIR_Tensor(SEIR):
-
+class SEIR_cp(SEIR):
     """
-    Wrapper around SEIR environment that produces a differentially private
-    observation and reward.
-
-    Observations are generated via sampling. Suppose we can sample k times. For 
-    each category C in (S, E, I, R), we use the SCQ mechanism to privately 
-    answer a query of Ind(i == C), where i is an individual drawn uniformly from
-    the underlying observation and Ind is an indicator function. We then return
-    the mean for each category.
-
-    Rewards:
-    - Do we need to privatise rewards? TODO
-    - Does R(p_obs, a) work? I think so.
-
-
+    SEIR modifier to run matrix computations on GPU
     """
     def __init__(self, cfg=None) -> None:
         super().__init__(cfg)
-        # NOTE: acc and k depend on (eps, delta) privacy parameters
-        self.acc    = float(cfg.acc)
-        self.k      = int(cfg.k)
+        self.A_gpu = cp.scipy.csr_matrix(self.A.astype(np.float32))
 
-    def step(self, action):
-        obs, reward, done, trunc, _ = super().step(action)
-        obs, reward = self.privatise(obs, reward, action)
-        obs = torch.from_numpy(obs).unsqueeze(0)
-        reward = torch.tensor([reward], dtype = torch.float32)
-        return obs, reward, done, trunc, None
+    def transition_state(self, action):
+        beta, sigma, gamma, xi = self.params
 
+        rng = self.np_random
+        states = self.state
+        states = states.reshape(1, -1)
+        state_new = np.copy(states)
 
-    def privatise(self, obs, reward, action, privatise_reward = False):
+        rands = rng.random(size = states.shape[1], dtype=np.float32)
+        i_ind = (states == sInfectious)
+        nq_ind = (action != aQuarantine)  # non-quarantined nodes
 
-        # Privatise observation using SCQ Mechanism.
-        p_obs = np.zeros(4, dtype=np.float32)
-        for status in [sSusceptible, sExposed, sInfectious, sRecovered]:
-            # Sample the underlying state according to the distribution of each 
-            # category. Equivalent to sampling form underlying state.
-            sample_ = np.random.choice([sSusceptible, sExposed, sInfectious, sRecovered], p=obs, size = int(self.k / 4))
-            private_query = self.SCQ_Mechanism((sample_ == status), self.acc)
-            p_obs[status] = np.sum(private_query) / (self.k / 4)
+        # S -- (\beta) --> E
+        # ! Cupy matrix operations
+        inq_ind = cp.asarray(np.logical_and(i_ind, nq_ind).T.astype(np.uint32))
+        K = self.A_gpu.dot(inq_ind).T 
+        q = 1. - beta
+        pr = cp.asnumpy((1. - cp.power(q, K, dtype=cp.float32))); del q, K
+        # !
+        s2e_ind = np.logical_and(rands < pr, states == sSusceptible, nq_ind.reshape(1, -1)); del pr
+        state_new[s2e_ind] = sExposed; del s2e_ind
+
+        # E -- (\sigma) --> I
+        e2i_ind = np.logical_and(rands < sigma, states == sExposed)
+        state_new[e2i_ind] = sInfectious; del e2i_ind
         
-        # Privatise Reward by computing reward over privatised state.
-        if privatise_reward:
-            sample_state = np.random.choice([sSusceptible, sExposed, sInfectious, sRecovered], p = p_obs, size = self.N)
-            reward = self.generate_reward(sample_state, action)
+        # I -- (\gamma) --> R
+        i2r_ind = np.logical_and(rands < gamma, i_ind); del i_ind
+        state_new[i2r_ind] = sRecovered; del i2r_ind
 
-        return p_obs, reward
+        # R -- (\xi) --> S
+        r2s_ind = np.logical_and(rands < xi, states == sRecovered)
+        state_new[r2s_ind] = sSusceptible
 
-    def SCQ_Mechanism(self, query, alpha):
-        p = np.random.rand(query.shape[0])
-        query[p < alpha] = 1-query[p < alpha]
-        return query
+        # Store new state
+        state_new = np.squeeze(state_new)
+        self.state = state_new
 
-    def reset(self):
-        obs, _ = super().reset()
-        obs = torch.from_numpy(obs).unsqueeze(0)
-        return obs, None
-
+        return self.state
 
 
 def generate_SEIR_parameters(base_params, K):
@@ -295,3 +269,114 @@ def generate_SEIR_parameters(base_params, K):
 
     params = np.vstack([mu, params])
     return params
+
+
+if __name__ == "__main__":
+    from attrdict import AttrDict
+    import time
+
+    cfg = AttrDict({
+    "id"                : 0,
+    "n_actions"         : 5,
+    "g_file"            : "environments/graphs/email-33k-180k.npz",
+    "N"                 : 33696,
+    "episode_length"    : 200,
+    "parameters"        : [0.2, 0.3, 0.1, 0.01],
+    "init_infectious"   : 169,
+    "reset_method"      : "normal",
+    "weighting"         : 0.5
+})
+
+    env = SEIR(cfg)
+    action_space = env.action_space
+
+    env.reset()
+    start = time.time()
+    for i in range(1000):
+        a = action_space.sample()
+        next_state, reward, done, trunc, _ = env.step(a)
+        if done or trunc:
+            env.reset()
+    end = time.time()
+
+    print(f"Done: {end - start:.3f}, {(end - start)/1000:.3f}")
+
+
+
+
+
+
+
+
+
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # 
+# OLD
+
+
+# class SEIR_Tensor(SEIR):
+#     """
+#     Wrapper to provide torch wrapper around numpy output.
+    
+#     """
+#     def __init__(self, cfg=None) -> None:
+#         super().__init__(cfg)
+
+#     def step(self, action):
+#         obs, reward, done, trunc, _ = super().step(action)
+#         obs = torch.from_numpy(obs).unsqueeze(0)
+#         reward = torch.tensor([reward], dtype = torch.float32)
+
+#         return obs, reward, done, trunc, None
+
+#     def reset(self):
+#         obs, _ = super().reset()
+#         obs = torch.from_numpy(obs).unsqueeze(0)
+#         return obs, None
+
+
+# class Private_SEIR_Tensor(SEIR):
+
+#     """
+#     Wrapper around SEIR environment that produces a differentially private
+#     observation and reward.
+
+#     Observations are generated via sampling. Suppose we can sample k times. For 
+#     each category C in (S, E, I, R), we use the SCQ mechanism to privately 
+#     answer a query of Ind(i == C), where i is an individual drawn uniformly from
+#     the underlying observation and Ind is an indicator function. We then return
+#     the mean for each category.
+
+#     Rewards:
+#     - Do we need to privatise rewards?
+#     - Does R(p_obs, a) work? I think so.
+#     """
+#     def __init__(self, cfg=None) -> None:
+#         super().__init__(cfg)
+#         # TODO
+#         self.epsilon = cfg.epsilon
+#         self.delta   = cfg.delta
+#         self.n_samples      = int(cfg.k)
+#         # TODO: class for privacy mechanisms.
+#         self.privacy_mechanism = SubSamplingLaplace(cfg.privacy_parameters)
+
+#     def step(self, action):
+#         obs, reward, done, trunc, _ = super().step(action)
+#         obs, reward = self.privatise(obs, reward, action)
+#         obs = torch.from_numpy(obs).unsqueeze(0)
+#         reward = torch.tensor([reward], dtype = torch.float32)
+#         return obs, reward, done, trunc, None
+
+
+#     def privatise(self, obs, reward, action, privatise_reward = False):
+#         p_obs = np.zeros(4, dtype=np.float32)
+#         p_obs = self.privacy_mechanism.privatise_observations(obs, self.epsilon, self.delta, self.n_samples)
+#         if privatise_reward:
+#             reward = self.privacy_mechanism.privatise_reward(p_obs, action, self.epsilon, self.delta, self.n_samples)
+
+#         return p_obs, reward
+
+
+#     def reset(self):
+#         obs, _ = super().reset()
+#         obs = torch.from_numpy(obs).unsqueeze(0)
+#         return obs, None
