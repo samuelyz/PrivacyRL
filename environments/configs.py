@@ -1,97 +1,137 @@
 from attrdict import AttrDict
 
-env_100_w0 = AttrDict({
+SEIR_1k = AttrDict({
+    "name"              : "SEIR",
     "id"                : 0,
-    "n_actions"         : 5,
-    "g_file"            : "environments/graphs/watts_strogatz_N_100_5_01.npz",
-    "N"                 : 100,
-    "episode_length"    : 200,
-    "parameters"        : [0.2, 0.3, 0.1, 0.01],
-    "init_infectious"   : 5,
-    "reset_method"      : "normal",
-    "weighting"         : 0.0
-})
-
-env_100_w05 = AttrDict({
-    "id"                : 0,
-    "n_actions"         : 5,
-    "g_file"            : "environments/graphs/watts_strogatz_N_100_5_01.npz",
-    "N"                 : 100,
-    "episode_length"    : 200,
-    "parameters"        : [0.2, 0.3, 0.1, 0.01],
-    "init_infectious"   : 5,
-    "reset_method"      : "normal",
-    "weighting"         : 0.5
-})
-
-env_1k_w0 = AttrDict({
-    "id"                : 0,
-    "n_actions"         : 5,
+    "n_actions"         : 8,
     "g_file"            : "environments/graphs/email-1k.npz",
     "N"                 : 1133,
-    "episode_length"    : 200,
+    "episode_length"    : 500,
     "parameters"        : [0.2, 0.3, 0.1, 0.01],
     "init_infectious"   : 6,
     "reset_method"      : "normal",
-    "weighting"         : 0.0
+    "weighting"         : 0.2,
+    "use_gpu"           : False,
+    "use_private"       : False,
+    "mechanism"         : "subsampling-laplace",
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
-env_1k_w05 = AttrDict({
+SEIR_7k = AttrDict({
+    "name"              : "SEIR",
     "id"                : 0,
-    "n_actions"         : 5,
-    "g_file"            : "environments/graphs/email-1k.npz",
-    "N"                 : 1133,
-    "episode_length"    : 200,
+    "n_actions"         : 8,
+    "g_file"            : "environments/graphs/lastfm_7k_27k.npz",
+    "N"                 : 7624,
+    "episode_length"    : 500,
     "parameters"        : [0.2, 0.3, 0.1, 0.01],
-    "init_infectious"   : 6,
+    "init_infectious"   : 38,
     "reset_method"      : "normal",
-    "weighting"         : 0.5
+    "weighting"         : 0.2,
+    "use_gpu"           : False,
+    "use_private"       : False,
+    "mechanism"         : "subsampling-laplace",
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
-env_33k_w0 = AttrDict({
+SEIR_19k = AttrDict({
+    "name"              : "SEIR",
     "id"                : 0,
-    "n_actions"         : 5,
+    "n_actions"         : 8,
+    "g_file"            : "environments/graphs/AstroPh_19k_198k.npz",
+    "N"                 : 18772,
+    "episode_length"    : 500,
+    "parameters"        : [0.2, 0.3, 0.1, 0.01],
+    "init_infectious"   : 94,
+    "reset_method"      : "normal",
+    "weighting"         : 0.2,
+    "use_gpu"           : False,
+    "use_private"       : False,
+    "mechanism"         : "subsampling-laplace",
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
+})
+
+SEIR_33k = AttrDict({
+    "name"              : "SEIR",
+    "id"                : 0,
+    "n_actions"         : 8,
     "g_file"            : "environments/graphs/email-33k-180k.npz",
     "N"                 : 33696,
-    "episode_length"    : 200,
+    "episode_length"    : 500,
     "parameters"        : [0.2, 0.3, 0.1, 0.01],
     "init_infectious"   : 169,
     "reset_method"      : "normal",
-    "weighting"         : 0.0
+    "weighting"         : 0.2,
+    "use_gpu"           : False,
+    "use_private"       : False,
+    "mechanism"         : "subsampling-laplace",
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
-env_33k_w05 = AttrDict({
+SEIR_82k = AttrDict({
+    "name"              : "SEIR",
     "id"                : 0,
-    "n_actions"         : 5,
-    "g_file"            : "environments/graphs/email-33k-180k.npz",
-    "N"                 : 33696,
-    "episode_length"    : 200,
+    "n_actions"         : 8,
+    "g_file"            : "environments/graphs/Slashdot_82k_583k.npz",
+    "N"                 : 82168,
+    "episode_length"    : 500,
     "parameters"        : [0.2, 0.3, 0.1, 0.01],
-    "init_infectious"   : 169,
+    "init_infectious"   : 410,
     "reset_method"      : "normal",
-    "weighting"         : 0.5
+    "weighting"         : 0.2,
+    "use_gpu"           : True,
+    "use_private"       : False,
+    "mechanism"         : "subsampling-laplace",
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
-env_196k_w0 = AttrDict({
+SEIR_196k = AttrDict({
+    "name"              : "SEIR",
     "id"                : 0,
-    "n_actions"         : 5,
-    "g_file"            : "environments/graphs/tech-190k-607k.npz",
-    "N"                 : 190914,
-    "episode_length"    : 200,
-    "parameters"        : [0.2, 0.3, 0.1, 0.01],
-    "init_infectious"   : 955,
-    "reset_method"      : "normal",
-    "weighting"         : 0.0
-})
-
-env_196k_w05 = AttrDict({
-    "id"                : 0,
-    "n_actions"         : 5,
+    "n_actions"         : 8,
     "g_file"            : "environments/graphs/tech-190k-607k.npz",
     "N"                 : 190194,
-    "episode_length"    : 200,
+    "episode_length"    : 500,
     "parameters"        : [0.2, 0.3, 0.1, 0.01],
     "init_infectious"   : 955,
     "reset_method"      : "normal",
-    "weighting"         : 0.5
+    "weighting"         : 0.2,
+    "use_gpu"           : True,
+    "use_private"       : False,
+    "mechanism"         : "subsampling-laplace",
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
+})
+
+SEIR_317k = AttrDict({
+    "name"              : "SEIR",
+    "id"                : 0,
+    "n_actions"         : 8,
+    "g_file"            : "environments/graphs/dblp-317k-1M.npz",
+    "N"                 : 317080,
+    "episode_length"    : 500,
+    "parameters"        : [0.2, 0.3, 0.1, 0.01],
+    "init_infectious"   : 1585,
+    "reset_method"      : "normal",
+    "weighting"         : 0.2,
+    "use_gpu"           : True,
+    "use_private"       : False,
+    "mechanism"         : "subsampling-laplace",
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
+})
+
+SEIR_1M = AttrDict({
+    "name"              : "SEIR",
+    "id"                : 0,
+    "n_actions"         : 8,
+    "g_file"            : "environments/graphs/youtube-1M-3M.npz",
+    "N"                 : 1134890,
+    "episode_length"    : 500,
+    "parameters"        : [0.2, 0.3, 0.1, 0.01],
+    "init_infectious"   : 5674,
+    "reset_method"      : "normal",
+    "weighting"         : 0.2,
+    "use_gpu"           : True,
+    "use_private"       : False,
+    "mechanism"         : "subsampling-laplace",
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })

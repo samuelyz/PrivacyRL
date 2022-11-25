@@ -1,6 +1,7 @@
 import pretty_errors
 import json
 import sys
+import inspect
 import os
 import itertools
 import logging
@@ -11,7 +12,7 @@ from attrdict import AttrDict
 from multiprocessing import Pool
 
 from environments.configs import *
-from environments.seir import SEIR, generate_SEIR_parameters
+from environments.init import init_SEIR
 from train import train
 
 
@@ -69,10 +70,12 @@ def run(params, exp_name, env_cfg, device):
     train(agent_cfg, env_cfg, run_cfg)
 
 
+# n, l, k, eps, delta
+
 def differential_privacy_grid_search(exp_name, env_cfg, device, n = 12):
-    epsilons = [0.1, 0.2, 0.3, 0.4]
-    deltas   = [0.05, 0.1, 0.2, 0.3]
-    accuracy = [0.03, 0.05, 0.1]
+    epsilons   = [0.1, 0.2, 0.3, 0.4]
+    deltas     = [0.05, 0.1, 0.2, 0.3]
+    subsamples = 
     N = env_cfg.N
 
     args = []
@@ -90,21 +93,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("-g", "--gpu", help="gpu number.")
     parser.add_argument("-n", "--name", help="experiment name")
-    parser.add_argument("-e", "--environment", help="Choose from: env_100_w0\n \
-                                                                  env_100_w05\n \
-                                                                  env_1k_w0\n \
-                                                                  env_1k_w05\n \
-                                                                  env_33k_w0\n \
-                                                                  env_33k_w05\n \
-                                                                  env_196k_w0\n \
-                                                                  env_196k_w05")
+    parser.add_argument("-e", "--environment", help="Choose environment")
     
-    valid_environments = ["env_100_w0", "env_100_w05", "env_1k_w0", "env_1k_w05", "env_33k_w0", "env_33k_w05", "env_196k_w0", "env_196k_w05"]
     args = parser.parse_args()
-    assert(args.environment in valid_environments)
 
-    env_cfg = eval(args.environment)
+    try:
+        env_cfg = eval(args.environment)
+    except:
+        raise Exception(f"Invalid environment: {args.environment}.")
+
     exp_name = args.name
     device_string = f"cuda:{args.gpu}"
 
-    differential_privacy_grid_search(exp_name, env_cfg, device="cuda:0")
+    print(f"{device_string}, {exp_name}, {env_cfg}")
+
+    differential_privacy_grid_search(exp_name, env_cfg, device=device_string)

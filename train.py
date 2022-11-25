@@ -9,7 +9,8 @@ from itertools import count
 
 import torch
 
-from environments.seir import SEIR_Tensor, Private_SEIR_Tensor
+# from environments.seir import SEIR_Tensor, Private_SEIR_Tensor
+from environments.init import init_SEIR
 from agents.dqn_agent import DQNAgent
 
 def update_agent_config(env, agent_cfg):
@@ -21,13 +22,16 @@ def update_agent_config(env, agent_cfg):
 
 
 def train(agent_cfg, env_cfg, run_cfg):
-    if run_cfg.experiment == "DiffPrivacy":
-        print("Private_SEIR")
-        env = Private_SEIR_Tensor(env_cfg)
-    else:
-        env = SEIR_Tensor(env_cfg)
+    # Initialise environment
+    env = init_SEIR(env_cfg)
+
+    # Update agent config
     agent_cfg = update_agent_config(env, agent_cfg)
+    
+    # Initalise agent
     agent = DQNAgent(agent_cfg)
+    
+    # Train
     train_loop(agent, env, run_cfg)
 
 
@@ -39,18 +43,16 @@ def load_train(config_file):
     run_cfg['device'] = f'cuda:{run_cfg.device}'
     assert(torch.cuda.is_available())
 
-    if cfg['environment'] == "SEIR":
-        env_cfg = AttrDict(cfg['env_config'])
-        Env = SEIR_Tensor(env_cfg)
-    else:
-        assert(False), "Error: No other environments implemented yet."
+    # Init environment
+    env_cfg = AttrDict(cfg['env_config'])
+    env = init_SEIR(env_cfg)
 
-    if cfg['agent'] == "DQN":
-        agent_cfg = AttrDict(cfg['agent_config'])
-        agent = DQNAgent(agent_cfg)
-        agent.load(cfg.load_file)
+    # Load DQN agent
+    agent_cfg = AttrDict(cfg['agent_config'])
+    agent = DQNAgent(agent_cfg)
+    agent.load(cfg.load_file)
 
-    train_loop(agent, Env, run_cfg)
+    train_loop(agent, env, run_cfg)
 
 
 
@@ -96,7 +98,8 @@ def train_loop(agent, env, cfg):
         episode_losses.append(losses)
         episode_actions.append(actions)
 
-        if episode_t % 100 == 0:
+        # if episode_t % 100 == 0:
+        if agent.age > 0 and agent.age % 50000 == 0:
             agent.save(f'{cfg.folder}/dqn_{episode_t}.tar')
             df = pd.DataFrame(episode_rewards)
             df.to_csv(f'{cfg.folder}/rewards.csv')

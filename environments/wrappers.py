@@ -1,5 +1,6 @@
 import gymnasium as gym
 import torch
+import numpy as np
 
 class EnvTensorWrapper(gym.Wrapper):
 
@@ -25,11 +26,14 @@ class EnvPrivacyWrapper(gym.Wrapper):
 
     def step(self, action):
         obs, reward, done, trunc, _ = self.env.step(action)
-        obs = self.mechanism.privatise_observations(obs)
-        reward = self.mechanism.privatise_reward(reward, obs)
-        return obs, reward, done, trunc, None
+        p_obs = self.mechanism.privatise_observation(obs)
+        p_reward = self.mechanism.privatise_reward(reward, p_obs, action, self.env)
+
+        with np.printoptions(precision=4, suppress=True):
+            print(f"{np.sum(np.abs(reward - p_reward)):.5f}, {np.sum(np.abs(obs - p_obs)):.5f}")
+        return p_obs, p_reward, done, trunc, None
 
     def reset(self):
         obs, _ = super().reset()
-        obs = self.mechanism.privatise_observations(obs)
+        obs = self.mechanism.privatise_observation(obs)
         return obs, None

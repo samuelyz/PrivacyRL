@@ -15,6 +15,8 @@ import util
 from gymnasium import spaces
 from typing import Tuple, NewType
 
+from environments.wrappers import *
+
 status_enum = util.enum('Susceptible', 'Exposed', 'Infectious', 'Recovered')
 action_enum = util.enum('DoNothing', 'Vaccinate', 'Quarantine')
 obs_enum = util.enum('Negative', 'Positive', 'Unknown')
@@ -114,6 +116,13 @@ class SEIR(gym.Env):
         else:
             return 2.0
 
+    def compute_reward(self, obs, action):
+        action = self.decode_action(action)
+        a_cost = np.sum(action == aQuarantine) / self.N
+        e_cost = obs[1] + obs[2]
+        return -(self.w * a_cost + (1-self.w) * e_cost)
+
+
     def generate_observation(self, state):
         obs = np.array((np.sum(state == sSusceptible), np.sum(state == sExposed), \
             np.sum(state == sInfectious), np.sum(state == sRecovered)), dtype=np.float32)
@@ -171,7 +180,14 @@ class SEIR(gym.Env):
         nodes = dc_nodes
         random.shuffle(nodes)
         count = 0
-        for p in np.linspace(0, 1.0, num_actions):
+
+        # Half actions are dummy actions - make exploration more balanced.
+        for i in range(int(num_actions / 2)):
+            a = np.copy(base_action)
+            action_map[count] = a
+            count += 1
+
+        for p in np.linspace(0, 1.0, int(num_actions / 2)):
             a = np.copy(base_action)
             a[nodes[:math.floor(p*self.N)]] = aQuarantine
             action_map[count] = a
@@ -212,45 +228,47 @@ class SEIR_cp(SEIR):
     """
     def __init__(self, cfg=None) -> None:
         super().__init__(cfg)
-        self.A_gpu = cp.scipy.csr_matrix(self.A.astype(np.float32))
+        self.A_gpu = cp.sparse.csr_matrix(self.A.astype(np.float32))
 
+    # ! CHECK
     def transition_state(self, action):
         beta, sigma, gamma, xi = self.params
 
-        rng = self.np_random
-        states = self.state
+        rng = cp.random.default_rng()
+        action = cp.asarray(action)
+        states = cp.asarray(self.state)
         states = states.reshape(1, -1)
-        state_new = np.copy(states)
+        state_new = cp.copy(states)
 
-        rands = rng.random(size = states.shape[1], dtype=np.float32)
+        rands = rng.random(size = states.shape[1], dtype=cp.float32)
         i_ind = (states == sInfectious)
         nq_ind = (action != aQuarantine)  # non-quarantined nodes
 
         # S -- (\beta) --> E
         # ! Cupy matrix operations
-        inq_ind = cp.asarray(np.logical_and(i_ind, nq_ind).T.astype(np.uint32))
+        inq_ind = cp.asarray(cp.logical_and(i_ind, nq_ind).T.astype(cp.uint32))
         K = self.A_gpu.dot(inq_ind).T 
         q = 1. - beta
-        pr = cp.asnumpy((1. - cp.power(q, K, dtype=cp.float32))); del q, K
+        pr = cp.asarray((1. - cp.power(q, K, dtype=cp.float32))); del q, K
         # !
-        s2e_ind = np.logical_and(rands < pr, states == sSusceptible, nq_ind.reshape(1, -1)); del pr
+        s2e_ind = cp.logical_and(rands < pr, states == sSusceptible, nq_ind.reshape(1, -1)); del pr
         state_new[s2e_ind] = sExposed; del s2e_ind
 
         # E -- (\sigma) --> I
-        e2i_ind = np.logical_and(rands < sigma, states == sExposed)
+        e2i_ind = cp.logical_and(rands < sigma, states == sExposed)
         state_new[e2i_ind] = sInfectious; del e2i_ind
         
         # I -- (\gamma) --> R
-        i2r_ind = np.logical_and(rands < gamma, i_ind); del i_ind
+        i2r_ind = cp.logical_and(rands < gamma, i_ind); del i_ind
         state_new[i2r_ind] = sRecovered; del i2r_ind
 
         # R -- (\xi) --> S
-        r2s_ind = np.logical_and(rands < xi, states == sRecovered)
+        r2s_ind = cp.logical_and(rands < xi, states == sRecovered)
         state_new[r2s_ind] = sSusceptible
 
         # Store new state
-        state_new = np.squeeze(state_new)
-        self.state = state_new
+        state_new = cp.squeeze(state_new)
+        self.state = cp.asnumpy(state_new)
 
         return self.state
 
@@ -269,6 +287,9 @@ def generate_SEIR_parameters(base_params, K):
 
     params = np.vstack([mu, params])
     return params
+
+
+
 
 
 if __name__ == "__main__":
