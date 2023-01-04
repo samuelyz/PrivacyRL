@@ -8,6 +8,7 @@ import logging
 import argparse
 import numpy as np
 import copy
+import pretty_errors
 
 from attrdict import AttrDict
 from multiprocessing import Pool
@@ -33,9 +34,8 @@ def logging_config(path):
 # Experiment 1
 def run(agent_cfg, env_cfg, run_cfg, device):
 
-    dir_path = '/mnt/' + run_cfg.experiment
-    make_directory(dir_path)
-    logging_config(dir_path)
+    make_directory(run_cfg.folder)
+    logging_config(run_cfg.folder)
 
     cfg = {
         "experiment": run_cfg.experiment,
@@ -47,9 +47,11 @@ def run(agent_cfg, env_cfg, run_cfg, device):
         "run_config": dict(run_cfg)
     }
 
-    config_file = f"{dir_path}/config.json"
+    config_file = f"{run_cfg.folder}/config.json"
     with open(config_file, "w") as f:
         json.dump(cfg, f)
+
+    print(f"Running: {run_cfg.folder}")
 
     train(agent_cfg, env_cfg, run_cfg)
 
@@ -80,21 +82,23 @@ def experiment_one(exp_name, device, n = 12):
     env_module = __import__("environments.configs", globals(), locals(), ["configs"], 0)
 
     run_configs = []
-    for name, obj in inspect.getmembers(env_module)[1:]:
+    for name, obj in inspect.getmembers(env_module)[1:8]:
         run_cfg = copy.deepcopy(base_run_cfg)
-        run_cfg.experiment = exp_name + f"_{env_cfg.N}_default"
-
-        # Default with no privacy applied.
-        run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(obj), copy.deepcopy(base_run_cfg), device)]
+        run_cfg.experiment = exp_name + f"_{obj.N}_default"
+        run_cfg.folder = "/mnt/" + exp_name + f"_{obj.N}_default"
+    #     # Default with no privacy applied.
+        run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(obj), copy.deepcopy(run_cfg), device)]
 
         for eps in np.linspace(1e-3, 2e-1, 12):
+            env_cfg = copy.deepcopy(obj)
             run_cfg = copy.deepcopy(base_run_cfg)
             run_cfg.experiment = exp_name + f"_{env_cfg.N}_{eps:.3f}"
+            run_cfg.folder = "/mnt/" + exp_name + f"_{env_cfg.N}_{eps:.3f}"
 
             env_cfg = copy.deepcopy(obj)
             env_cfg.use_private = True
-            env_cfg.mechanism_args = AttrDict({"epsilon":eps, "delta":1e-4, "n":env_cfg.N, "k":base_run_cfg.train_steps})
-            run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(env_cfg), copy.deepcopy(base_run_cfg), device)]
+            env_cfg.mechanism_args = AttrDict({"epsilon":eps, "delta":1e-4, "n":env_cfg.N, "k":run_cfg.train_steps})
+            run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(env_cfg), copy.deepcopy(run_cfg), device)]
 
     with Pool(n) as p:
         p.starmap(run, run_configs)

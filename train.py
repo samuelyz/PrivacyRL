@@ -1,6 +1,7 @@
 import json
 import argparse
 import logging
+import os
 import pandas as pd
 import numpy as np
 
@@ -57,6 +58,7 @@ def load_train(config_file):
 
 
 def train_loop(agent, env, cfg):
+    # print(cfg.folder, os.path.exists(cfg.folder))
     episode_durations = []
     episode_rewards = []
     episode_losses = []
@@ -98,8 +100,8 @@ def train_loop(agent, env, cfg):
         episode_losses.append(losses)
         episode_actions.append(actions)
 
-        # if episode_t % 100 == 0:
-        if agent.age > 0 and agent.age % 50000 == 0:
+        if episode_t % 500 == 0:
+            print(f"{cfg.folder}:{msg}")
             agent.save(f'{cfg.folder}/dqn_{episode_t}.tar')
             df = pd.DataFrame(episode_rewards)
             df.to_csv(f'{cfg.folder}/rewards.csv')

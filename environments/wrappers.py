@@ -29,8 +29,8 @@ class EnvPrivacyWrapper(gym.Wrapper):
         p_obs = self.mechanism.privatise_observation(obs)
         p_reward = self.mechanism.privatise_reward(reward, p_obs, action, self.env)
 
-        with np.printoptions(precision=4, suppress=True):
-            print(f"{np.sum(np.abs(reward - p_reward)):.5f}, {np.sum(np.abs(obs - p_obs)):.5f}")
+        # with np.printoptions(precision=4, suppress=True):
+            # print(f"{np.sum(np.abs(reward - p_reward)):.5f}, {np.sum(np.abs(obs - p_obs)):.5f}")
         return p_obs, p_reward, done, trunc, None
 
     def reset(self):
