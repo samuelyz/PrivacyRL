@@ -14,6 +14,10 @@ def init_SEIR(cfg):
     if cfg.use_private:
         if cfg.mechanism == "subsampling-laplace":
             mech = SubSampling_Laplace(cfg.mechanism_args)
+        elif cfg.mechanism == "adaptive-laplace":
+            mech = AdaptiveLaplace(cfg.mechanism_args)
+        elif cfg.mechanism == "adaptive-trunc-laplace":
+            mech = AdaptiveTruncatedLaplace(cfg.mechanism_args)
         elif cfg.mechanism == "subsampling-gaussian":
             mech = SubSampling_Gaussian(cfg.mechanism_args)
         else:

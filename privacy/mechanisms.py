@@ -5,16 +5,13 @@ from environments.seir import sSusceptible, sExposed, sInfectious, sRecovered
 # NOTE:
 # We let rewards be a f'n of already privatised observations.
 
-# TODO:
-#   - Gaussian Mechanism
-
 
 
 class Mechanism:
-
     def __init__(self, args) -> None:
         self.epsilon = args.epsilon
         self.delta = args.delta
+        self.sensitivity = args.sensitivity
 
     def privatise_observation(self, obs):
         return obs
@@ -28,11 +25,62 @@ class Mechanism:
         return self.compute_reward(reward, obs, action, env)
 
 
+class AdaptiveLaplace(Mechanism):
+    def __init__(self, args) -> None:
+        super().__init__(args)
+        self.k = args.k # Number of adaptive compositions.
+        self.n = args.n # population size.
+        self.eps = self.epsilon / (2 * np.sqrt(2 * self.k * np.log(1 / self.delta)))
+        self.scale = self.eps / self.sensitivity
+
+    def privatise_observation(self, obs):
+        p_obs = (obs + np.random.laplace(1 / self.scale, size = len(obs))).astype(np.float32)
+        return p_obs
+
+class AdaptiveTruncatedLaplace(Mechanism):
+    def __init__(self, args) -> None:
+        super().__init__(args)
+        self.k = args.k # Number of adaptive compositions.
+        self.n = args.n # population size.
+        self.eps = self.epsilon / (2 * np.sqrt(2 * self.k * np.log(1 / self.delta)))
+        self.scale = self.eps / self.sensitivity
+
+    def privatise_observation(self, obs):
+        p_obs = (obs + np.random.laplace(1 / self.scale, size = len(obs))).astype(np.float32)
+        t_obs = self.truncate(p_obs)
+        return t_obs
+    
+    def truncate(self, obs):
+        t_obs = np.copy(obs)
+        b = self.n
+
+        for i in range(len(t_obs)):
+            # Truncate to [0,b] range.
+            if obs[i] > b:
+                t_obs[i] = b
+            elif obs[i] < 0:
+                t_obs[i] = 0
+
+            # project to integers
+            t_obs[i] = int(t_obs[i])
+
+            # Update truncation range.
+            b -= t_obs[i]
+
+        # All elements of state space add to n.
+        # If under required amount, distribute evenly.
+        if np.sum(t_obs) < self.n:
+            remainder = int(self.n - np.sum(t_obs))
+            for i in range(remainder):
+                t_obs[i % len(t_obs)] += 1
+        
+        return t_obs
+
+
 class SubSampling_Laplace(Mechanism):
     """
     Implementation of Subsampling + Laplace mechanism over histogram count queries.
     """
-
     def __init__(self, args) -> None:
         super().__init__(args)
 

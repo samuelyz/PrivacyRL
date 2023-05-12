@@ -109,24 +109,22 @@ class SEIR(gym.Env):
         return obs, reward
 
     def generate_reward(self, state, action):
-        if not self.is_terminal(state):
-            a_cost = np.sum(action == aQuarantine) / self.N
-            e_cost = (np.sum(state == sExposed) + np.sum(state == sInfectious)) / self.N
-            return -(self.w * a_cost + (1-self.w)*e_cost)
-        else:
-            return 2.0
+        a_cost = np.sum(action == aQuarantine)
+        e_cost = (np.sum(state == sExposed) + np.sum(state == sInfectious))
+        return -(self.w * a_cost + (1-self.w) * e_cost) / self.N
 
+    # Called from wrappers of this class
     def compute_reward(self, obs, action):
         action = self.decode_action(action)
-        a_cost = np.sum(action == aQuarantine) / self.N
+        a_cost = np.sum(action == aQuarantine)
         e_cost = obs[1] + obs[2]
-        return -(self.w * a_cost + (1-self.w) * e_cost)
+        return -(self.w * a_cost + (1-self.w) * e_cost) / self.N
 
 
     def generate_observation(self, state):
         obs = np.array((np.sum(state == sSusceptible), np.sum(state == sExposed), \
             np.sum(state == sInfectious), np.sum(state == sRecovered)), dtype=np.float32)
-        return obs / self.N
+        return obs
 
     def transition_state(self, action):
         beta, sigma, gamma, xi = self.params
@@ -178,7 +176,6 @@ class SEIR(gym.Env):
         action_map = {}
         base_action = np.full(self.N, aDoNothing)
         nodes = dc_nodes
-        random.shuffle(nodes)
         count = 0
 
         # Half actions are dummy actions - make exploration more balanced.
@@ -187,7 +184,7 @@ class SEIR(gym.Env):
             action_map[count] = a
             count += 1
 
-        for p in np.linspace(0, 1.0, int(num_actions / 2)):
+        for p in np.linspace(0.1, 1.0, int(num_actions / 2)):
             a = np.copy(base_action)
             a[nodes[:math.floor(p*self.N)]] = aQuarantine
             action_map[count] = a
@@ -228,47 +225,49 @@ class SEIR_cp(SEIR):
     """
     def __init__(self, cfg=None) -> None:
         super().__init__(cfg)
-        self.A_gpu = cp.sparse.csr_matrix(self.A.astype(np.float32))
+        with cp.cuda.Device(3):
+            self.A_gpu = cp.sparse.csr_matrix(self.A.astype(np.float32))
 
     # ! CHECK
     def transition_state(self, action):
-        beta, sigma, gamma, xi = self.params
+        with cp.cuda.Device(3):
+            beta, sigma, gamma, xi = self.params
 
-        rng = cp.random.default_rng()
-        action = cp.asarray(action)
-        states = cp.asarray(self.state)
-        states = states.reshape(1, -1)
-        state_new = cp.copy(states)
+            rng = cp.random.default_rng()
+            action = cp.asarray(action)
+            states = cp.asarray(self.state)
+            states = states.reshape(1, -1)
+            state_new = cp.copy(states)
 
-        rands = rng.random(size = states.shape[1], dtype=cp.float32)
-        i_ind = (states == sInfectious)
-        nq_ind = (action != aQuarantine)  # non-quarantined nodes
+            rands = rng.random(size = states.shape[1], dtype=cp.float32)
+            i_ind = (states == sInfectious)
+            nq_ind = (action != aQuarantine)  # non-quarantined nodes
 
-        # S -- (\beta) --> E
-        # ! Cupy matrix operations
-        inq_ind = cp.asarray(cp.logical_and(i_ind, nq_ind).T.astype(cp.uint32))
-        K = self.A_gpu.dot(inq_ind).T 
-        q = 1. - beta
-        pr = cp.asarray((1. - cp.power(q, K, dtype=cp.float32))); del q, K
-        # !
-        s2e_ind = cp.logical_and(rands < pr, states == sSusceptible, nq_ind.reshape(1, -1)); del pr
-        state_new[s2e_ind] = sExposed; del s2e_ind
+            # S -- (\beta) --> E
+            # ! Cupy matrix operations
+            inq_ind = cp.asarray(cp.logical_and(i_ind, nq_ind).T.astype(cp.uint32))
+            K = self.A_gpu.dot(inq_ind).T 
+            q = 1. - beta
+            pr = cp.asarray((1. - cp.power(q, K, dtype=cp.float32))); del q, K
+            # !
+            s2e_ind = cp.logical_and(rands < pr, states == sSusceptible, nq_ind.reshape(1, -1)); del pr
+            state_new[s2e_ind] = sExposed; del s2e_ind
 
-        # E -- (\sigma) --> I
-        e2i_ind = cp.logical_and(rands < sigma, states == sExposed)
-        state_new[e2i_ind] = sInfectious; del e2i_ind
-        
-        # I -- (\gamma) --> R
-        i2r_ind = cp.logical_and(rands < gamma, i_ind); del i_ind
-        state_new[i2r_ind] = sRecovered; del i2r_ind
+            # E -- (\sigma) --> I
+            e2i_ind = cp.logical_and(rands < sigma, states == sExposed)
+            state_new[e2i_ind] = sInfectious; del e2i_ind
+            
+            # I -- (\gamma) --> R
+            i2r_ind = cp.logical_and(rands < gamma, i_ind); del i_ind
+            state_new[i2r_ind] = sRecovered; del i2r_ind
 
-        # R -- (\xi) --> S
-        r2s_ind = cp.logical_and(rands < xi, states == sRecovered)
-        state_new[r2s_ind] = sSusceptible
+            # R -- (\xi) --> S
+            r2s_ind = cp.logical_and(rands < xi, states == sRecovered)
+            state_new[r2s_ind] = sSusceptible
 
-        # Store new state
-        state_new = cp.squeeze(state_new)
-        self.state = cp.asnumpy(state_new)
+            # Store new state
+            state_new = cp.squeeze(state_new)
+            self.state = cp.asnumpy(state_new)
 
         return self.state
 

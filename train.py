@@ -4,6 +4,7 @@ import logging
 import os
 import pandas as pd
 import numpy as np
+from datetime import datetime
 
 from attrdict import AttrDict
 from itertools import count
@@ -24,13 +25,22 @@ def update_agent_config(env, agent_cfg):
 
 def train(agent_cfg, env_cfg, run_cfg):
     # Initialise environment
+    print("Initializing environment.")
+    st_ = datetime.now()
     env = init_SEIR(env_cfg)
+    print(f"time: {datetime.now() - st_}")
 
     # Update agent config
+    print("Update agent config")
+    st_ = datetime.now()
     agent_cfg = update_agent_config(env, agent_cfg)
-    
+    print(f"time: {datetime.now() - st_}")
+
     # Initalise agent
+    print("Initializing agent.")
+    st_ = datetime.now()
     agent = DQNAgent(agent_cfg)
+    print(f"time: {datetime.now() - st_}")
     
     # Train
     train_loop(agent, env, run_cfg)
@@ -58,7 +68,6 @@ def load_train(config_file):
 
 
 def train_loop(agent, env, cfg):
-    # print(cfg.folder, os.path.exists(cfg.folder))
     episode_durations = []
     episode_rewards = []
     episode_losses = []
@@ -69,6 +78,7 @@ def train_loop(agent, env, cfg):
         losses = []
         rewards = []
         actions = []
+        start_ = datetime.now()
         for t in count():
             s = state.to(cfg.device)
             action = agent.policy(s)
@@ -87,20 +97,24 @@ def train_loop(agent, env, cfg):
                 break
             state = next_state
 
-        msg = f"\nepisode     : {episode_t}\n" + \
-            f"length      : {t}\n" + \
-            f"total reward: {np.sum(rewards):.3f}\n" + \
-            f"average reward: {np.mean(rewards):.3f}\n"
+        msg = f"\nExperiment    : {cfg.experiment}\n" + \
+              f"episode       : {episode_t}\n" + \
+              f"time          : {datetime.now() - start_}\n" + \
+              f"length        : {t}\n" + \
+              f"total reward  : {np.sum(rewards):.3f}\n" + \
+              f"average reward: {np.mean(rewards):.3f}\n"
 
         logging.info(msg)
         episode_t += 1
+
+        print(msg)
 
         episode_durations.append(t)
         episode_rewards.append(rewards)
         episode_losses.append(losses)
         episode_actions.append(actions)
 
-        if episode_t % 500 == 0:
+        if episode_t % 100 == 0:
             print(f"{cfg.folder}:{msg}")
             agent.save(f'{cfg.folder}/dqn_{episode_t}.tar')
             df = pd.DataFrame(episode_rewards)

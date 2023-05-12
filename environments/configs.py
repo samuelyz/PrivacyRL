@@ -13,7 +13,7 @@ SEIR_1k = AttrDict({
     "weighting"         : 0.2,
     "use_gpu"           : False,
     "use_private"       : False,
-    "mechanism"         : "subsampling-laplace",
+    "mechanism"         : None,
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
@@ -30,7 +30,7 @@ SEIR_7k = AttrDict({
     "weighting"         : 0.2,
     "use_gpu"           : False,
     "use_private"       : False,
-    "mechanism"         : "subsampling-laplace",
+    "mechanism"         : None,
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
@@ -47,7 +47,7 @@ SEIR_19k = AttrDict({
     "weighting"         : 0.2,
     "use_gpu"           : False,
     "use_private"       : False,
-    "mechanism"         : "subsampling-laplace",
+    "mechanism"         : None,
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
@@ -64,7 +64,7 @@ SEIR_33k = AttrDict({
     "weighting"         : 0.2,
     "use_gpu"           : False,
     "use_private"       : False,
-    "mechanism"         : "subsampling-laplace",
+    "mechanism"         : None,
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
@@ -81,7 +81,7 @@ SEIR_82k = AttrDict({
     "weighting"         : 0.2,
     "use_gpu"           : True,
     "use_private"       : False,
-    "mechanism"         : "subsampling-laplace",
+    "mechanism"         : None,
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
@@ -98,7 +98,7 @@ SEIR_196k = AttrDict({
     "weighting"         : 0.2,
     "use_gpu"           : True,
     "use_private"       : False,
-    "mechanism"         : "subsampling-laplace",
+    "mechanism"         : None,
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
@@ -115,7 +115,7 @@ SEIR_317k = AttrDict({
     "weighting"         : 0.2,
     "use_gpu"           : True,
     "use_private"       : False,
-    "mechanism"         : "subsampling-laplace",
+    "mechanism"         : None,
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
@@ -132,6 +132,6 @@ SEIR_1M = AttrDict({
     "weighting"         : 0.2,
     "use_gpu"           : True,
     "use_private"       : False,
-    "mechanism"         : "subsampling-laplace",
+    "mechanism"         : None,
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })

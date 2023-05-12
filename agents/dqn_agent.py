@@ -69,7 +69,7 @@ class DQNAgent():
         non_final_next_states = torch.cat([s for s in batch.next_state
                                                     if s is not None]).to(self.device)
 
-        state_batch = torch.cat(batch.state).to(self.device)
+        state_batch = torch.cat(batch.state).to(self.device) #, dtype=torch.float32
         action_batch = torch.cat(batch.action).to(self.device)
         reward_batch = torch.cat(batch.reward).to(self.device)
 
