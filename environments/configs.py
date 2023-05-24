@@ -85,7 +85,7 @@ SEIR_82k = AttrDict({
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
-SEIR_196k = AttrDict({
+SEIR_190k = AttrDict({
     "name"              : "SEIR",
     "id"                : 0,
     "n_actions"         : 8,
@@ -94,6 +94,23 @@ SEIR_196k = AttrDict({
     "episode_length"    : 500,
     "parameters"        : [0.2, 0.3, 0.1, 0.01],
     "init_infectious"   : 955,
+    "reset_method"      : "normal",
+    "weighting"         : 0.2,
+    "use_gpu"           : True,
+    "use_private"       : False,
+    "mechanism"         : None,
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
+})
+
+SEIR_196k = AttrDict({
+    "name"              : "SEIR",
+    "id"                : 0,
+    "n_actions"         : 8,
+    "g_file"            : "environments/graphs/loc-gowalla-196k.npz",
+    "N"                 : 196591,
+    "episode_length"    : 500,
+    "parameters"        : [0.2, 0.3, 0.1, 0.01],
+    "init_infectious"   : 983,
     "reset_method"      : "normal",
     "weighting"         : 0.2,
     "use_gpu"           : True,

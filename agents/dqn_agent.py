@@ -36,7 +36,6 @@ class DQNAgent():
         self.criterion = nn.SmoothL1Loss()
         self.optimizer = optim.RMSprop(self.policy_net.parameters())
 
-
     def policy(self, state):
         self.policy_net.eval()
         if self.rng.random() > self.epsilon:
@@ -106,7 +105,7 @@ class DQNAgent():
         torch.save(data, path)
 
     def load(self, path):
-        checkpoint = torch.load(path)
+        checkpoint = torch.load(path, map_location=self.device)
         self.age = checkpoint['age']
         self.epsilon = checkpoint['epsilon']
         self.policy_net.load_state_dict(checkpoint['policy_state_dict'])

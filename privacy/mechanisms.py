@@ -53,8 +53,9 @@ class AdaptiveTruncatedLaplace(Mechanism):
     def truncate(self, obs):
         t_obs = np.copy(obs)
         b = self.n
-
-        for i in range(len(t_obs)):
+        # NOTE: order to add noise specific to SEIR env since L1 projection not unique.
+        indices = list(range(1, len(t_obs)-1)) + [0, len(t_obs)]
+        for i in indices:
             # Truncate to [0,b] range.
             if obs[i] > b:
                 t_obs[i] = b

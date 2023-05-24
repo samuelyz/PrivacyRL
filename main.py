@@ -57,7 +57,7 @@ def test_environment(exp_name, device, nprocesses = 2):
     # Run configuration
     base_run_cfg = AttrDict({
         "experiment": exp_name,
-        "train_steps": 1e6,
+        "train_steps": 5e5,
         "device": device,
         "folder": '/mnt/' + exp_name
     })
@@ -69,7 +69,7 @@ def test_environment(exp_name, device, nprocesses = 2):
         "batch_size": 128,
         "explore_rate": 0.9999,
         "base_rate": 0.03,
-        "decay": 200000,
+        "decay": 100000,
         "discount": 0.999,
         "target_update":800,
         "buffer_size": 10000
@@ -88,6 +88,9 @@ def test_environment(exp_name, device, nprocesses = 2):
     if not env_cfg:
         raise Exception(f"Environment config for {args.environment} not found.")
     
+    env_cfg["device"] = int(device[-1])
+
+
     run_configs = []
 
     # Default no privacy config
@@ -103,7 +106,7 @@ def test_environment(exp_name, device, nprocesses = 2):
         r_cfg.folder = "/mnt/" + r_cfg.experiment
 
         e_cfg.use_private = True
-        e_cfg.mechanism = "adaptive-laplace"
+        e_cfg.mechanism = "adaptive-trunc-laplace"
         e_cfg.mechanism_args = AttrDict({"epsilon":eps, "delta":1e-3, "n":e_cfg.N, "k":r_cfg.train_steps, "sensitivity":2})
 
         run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(e_cfg), copy.deepcopy(r_cfg), device)]
@@ -117,4 +120,4 @@ if __name__ == "__main__":
     parser.add_argument("-e", "--environment", help="Choose environment")
     args = parser.parse_args()
 
-    test_environment(args.environment, "cuda:3")
+    test_environment(args.environment, "cuda:0")

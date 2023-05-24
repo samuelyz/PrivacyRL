@@ -225,12 +225,13 @@ class SEIR_cp(SEIR):
     """
     def __init__(self, cfg=None) -> None:
         super().__init__(cfg)
-        with cp.cuda.Device(3):
+        self.device = cfg.device
+        with cp.cuda.Device(self.device):
             self.A_gpu = cp.sparse.csr_matrix(self.A.astype(np.float32))
 
     # ! CHECK
     def transition_state(self, action):
-        with cp.cuda.Device(3):
+        with cp.cuda.Device(self.device):
             beta, sigma, gamma, xi = self.params
 
             rng = cp.random.default_rng()
