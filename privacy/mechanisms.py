@@ -22,8 +22,7 @@ class Mechanism:
     def privatise_reward(self, reward, obs, action, env):
         # NOTE: env arg. required as generating reward is often a domain specific
         #       function of obs and action.
-        return self.compute_reward(reward, obs, action, env)
-
+        return min(0.0, max(-1.0, self.compute_reward(reward, obs, action, env)))
 
 class AdaptiveLaplace(Mechanism):
     def __init__(self, args) -> None:
@@ -54,7 +53,7 @@ class AdaptiveTruncatedLaplace(Mechanism):
         t_obs = np.copy(obs)
         b = self.n
         # NOTE: order to add noise specific to SEIR env since L1 projection not unique.
-        indices = list(range(1, len(t_obs)-1)) + [0, len(t_obs)]
+        indices = list(range(1, len(t_obs)-1)) + [0, len(t_obs)-1]
         for i in indices:
             # Truncate to [0,b] range.
             if obs[i] > b:

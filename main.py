@@ -106,13 +106,12 @@ def test_environment(exp_name, device, nprocesses = 2):
         r_cfg.folder = "/mnt/" + r_cfg.experiment
 
         e_cfg.use_private = True
-        e_cfg.mechanism = "adaptive-trunc-laplace"
+        e_cfg.mechanism = "adaptive-laplace"
         e_cfg.mechanism_args = AttrDict({"epsilon":eps, "delta":1e-3, "n":e_cfg.N, "k":r_cfg.train_steps, "sensitivity":2})
 
         run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(e_cfg), copy.deepcopy(r_cfg), device)]
 
-    with Pool(nprocesses) as p:
-        p.starmap(run, run_configs)
+    run(*run_configs[1])
 
 
 if __name__ == "__main__":

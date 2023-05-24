@@ -20,4 +20,9 @@ ENV PATH=$CONDA_DIR/bin:$PATH
 RUN conda install -y numpy scipy pandas pip matplotlib
 RUN conda install pytorch torchvision torchaudio pytorch-cuda=11.7 -c pytorch -c nvidia
 
-RUN pip install -r requirements.txt
+RUN pip install attrdict==2.0.1
+RUN pip install cupy==12.0.0
+RUN pip install Gymnasium==0.26.3
+RUN pip install networkx==3.1
+RUN pip install pretty_errors==1.2.25
+
