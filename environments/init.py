@@ -20,6 +20,8 @@ def init_SEIR(cfg):
             mech = AdaptiveTruncatedLaplace(cfg.mechanism_args)
         elif cfg.mechanism == "subsampling-gaussian":
             mech = SubSampling_Gaussian(cfg.mechanism_args)
+        elif cfg.mechanism == "l2-projection-adaptive-laplace":
+            mech = L2ProjectionAdaptiveLaplace(cfg.mechanism_args)
         else:
             raise Exception(f"Mechanism {cfg.mechanism} unimplemented.")
 

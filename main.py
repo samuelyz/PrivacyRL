@@ -106,8 +106,8 @@ def test_environment(exp_name, device, nprocesses = 2):
         r_cfg.folder = "/mnt/" + r_cfg.experiment
 
         e_cfg.use_private = True
-        e_cfg.mechanism = "adaptive-laplace"
-        e_cfg.mechanism_args = AttrDict({"epsilon":eps, "delta":1e-3, "n":e_cfg.N, "k":r_cfg.train_steps, "sensitivity":2})
+        e_cfg.mechanism = "l2-projection-adaptive-laplace"
+        e_cfg.mechanism_args = AttrDict({"epsilon":eps, "delta":1e-5, "n":e_cfg.N, "k":r_cfg.train_steps, "sensitivity":2})
 
         run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(e_cfg), copy.deepcopy(r_cfg), device)]
 
