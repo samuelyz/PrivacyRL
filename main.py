@@ -53,7 +53,7 @@ def run(agent_cfg, env_cfg, run_cfg, device):
     train(agent_cfg, env_cfg, run_cfg)
 
 
-def test_environment(exp_name, device, nprocesses = 2):
+def test_environment(exp_name, device, param_id, nprocesses = 2):
     # Run configuration
     base_run_cfg = AttrDict({
         "experiment": exp_name,
@@ -93,30 +93,47 @@ def test_environment(exp_name, device, nprocesses = 2):
 
     run_configs = []
 
+
+    # Transition params based on command line arg
+    transition_parameters = [[0.2, 0.3, 0.1, 0.01], [0.3, 0.5, 0.143, 0.015]]
+    t_param = transition_parameters[param_id]
+
+    env_cfg.parameters = t_param
+
+    print(env_cfg)
+
     # Default no privacy config
     run_cfg = copy.deepcopy(base_run_cfg)
-    run_cfg.experiment = exp_name + f"_{env_cfg.N}_default"
+    run_cfg.experiment = exp_name + f"_{param_id}_default"
     run_cfg.folder = "/mnt/" + run_cfg.experiment
     run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(env_cfg), copy.deepcopy(run_cfg), device)]
 
-    for eps in [0.1, 0.5, 1.0, 5.0, 10.0]:
+
+    eps_values = [0.1, 0.5, 1.0, 5.0, 10.0] if env_cfg.N > 1e6 else [0.5, 1.0, 5.0, 10.0]
+
+    for eps in eps_values:
         e_cfg = copy.deepcopy(env_cfg)
         r_cfg = copy.deepcopy(base_run_cfg)
-        r_cfg.experiment = exp_name + f"_{e_cfg.N}_{eps:.1f}"
+        r_cfg.experiment = exp_name + f"_{param_id}_{eps:.1f}"
         r_cfg.folder = "/mnt/" + r_cfg.experiment
 
         e_cfg.use_private = True
         e_cfg.mechanism = "adaptive-laplace"
-        e_cfg.mechanism_args = AttrDict({"epsilon":eps, "delta":1e-3, "n":e_cfg.N, "k":r_cfg.train_steps, "sensitivity":2})
+        e_cfg.mechanism_args = AttrDict({"epsilon":eps, "delta":1e-5, "n":e_cfg.N, "k":r_cfg.train_steps, "sensitivity":2})
 
         run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(e_cfg), copy.deepcopy(r_cfg), device)]
 
-    run(*run_configs[1])
+    for cfg in run_configs:
+        run(*cfg)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("-e", "--environment", help="Choose environment")
+    parser.add_argument("-d", "--device", help="Device ID")
+    parser.add_argument("-p", "--parameter", help="transition parameter index")
     args = parser.parse_args()
 
-    test_environment(args.environment, "cuda:0")
+    print(f"cuda:{args.device}")
+
+    test_environment(args.environment, f"cuda:{args.device}", int(args.parameter))

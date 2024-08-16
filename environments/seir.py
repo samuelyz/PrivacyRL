@@ -78,7 +78,7 @@ class SEIR(gym.Env):
         obs, reward = self.generate_percept(s, a)
         self.t += 1
 
-        return obs, reward, done, trunc, None
+        return obs, reward, done, trunc, reward
 
     def observation_dimensions(self):
         return 4
@@ -401,3 +401,4 @@ if __name__ == "__main__":
 #         obs, _ = super().reset()
 #         obs = torch.from_numpy(obs).unsqueeze(0)
 #         return obs, None
+

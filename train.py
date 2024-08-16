@@ -69,25 +69,28 @@ def load_train(config_file):
 
 def train_loop(agent, env, cfg):
     episode_durations = []
-    episode_rewards = []
+    episode_p_rewards = []
+    episode_t_rewards = []
     episode_losses = []
     episode_actions = []
     episode_t = 0
     while agent.age < cfg.train_steps:
         state, _ = env.reset()
         losses = []
-        rewards = []
+        private_rewards = []
+        true_rewards = []
         actions = []
         start_ = datetime.now()
         for t in count():
             s = state.to(cfg.device)
             action = agent.policy(s)
-            next_state, reward, done, trunc, _ = env.step(action.item())
+            next_state, reward, done, trunc, true_reward = env.step(action.item())
 
             agent.store_transition(state, action, next_state, reward)
             loss = agent.optimize()
 
-            rewards.append(reward.item())
+            private_rewards.append(reward.item())
+            true_rewards.append(true_reward.item())
             if loss:
                 losses.append(loss)
 
@@ -101,8 +104,9 @@ def train_loop(agent, env, cfg):
               f"episode       : {episode_t}\n" + \
               f"time          : {datetime.now() - start_}\n" + \
               f"length        : {t}\n" + \
-              f"total reward  : {np.sum(rewards):.3f}\n" + \
-              f"average reward: {np.mean(rewards):.3f}\n"
+              f"total p reward: {np.sum(private_rewards):.3f}\n" + \
+              f"avg p reward  : {np.mean(private_rewards):.3f}\n" + \
+              f"avg t reward  : {np.mean(true_rewards):.3f}\n"
 
         logging.info(msg)
         episode_t += 1
@@ -110,15 +114,19 @@ def train_loop(agent, env, cfg):
         print(msg)
 
         episode_durations.append(t)
-        episode_rewards.append(rewards)
+        episode_p_rewards.append(private_rewards)
+        episode_t_rewards.append(true_rewards)
+
         episode_losses.append(losses)
         episode_actions.append(actions)
 
         if episode_t % 100 == 0:
             print(f"{cfg.folder}:{msg}")
             agent.save(f'{cfg.folder}/dqn_{episode_t}.tar')
-            df = pd.DataFrame(episode_rewards)
-            df.to_csv(f'{cfg.folder}/rewards.csv')
+            df = pd.DataFrame(episode_p_rewards)
+            df.to_csv(f'{cfg.folder}/private_rewards.csv')
+            df = pd.DataFrame(episode_t_rewards)
+            df.to_csv(f'{cfg.folder}/true_rewards.csv')
             df = pd.DataFrame(episode_losses)
             df.to_csv(f'{cfg.folder}/losses.csv')
             df = pd.DataFrame(episode_durations)
@@ -126,8 +134,10 @@ def train_loop(agent, env, cfg):
 
 
     agent.save(f'{cfg.folder}/dqn_{episode_t}.tar')
-    df = pd.DataFrame(episode_rewards)
-    df.to_csv(f'{cfg.folder}/rewards.csv')
+    df = pd.DataFrame(episode_p_rewards)
+    df.to_csv(f'{cfg.folder}/private_rewards.csv')
+    df = pd.DataFrame(episode_t_rewards)
+    df.to_csv(f'{cfg.folder}/true_rewards.csv')
     df = pd.DataFrame(episode_losses)
     df.to_csv(f'{cfg.folder}/losses.csv')
     df = pd.DataFrame(episode_durations)
