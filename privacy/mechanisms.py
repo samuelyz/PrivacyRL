@@ -6,7 +6,6 @@ from environments.seir import sSusceptible, sExposed, sInfectious, sRecovered
 # We let rewards be a f'n of already privatised observations.
 
 
-
 class Mechanism:
     def __init__(self, args) -> None:
         self.rng = np.random.default_rng()
@@ -26,6 +25,7 @@ class Mechanism:
         # return min(0.0, max(-1.0, self.compute_reward(reward, obs, action, env)))
         return self.compute_reward(reward, obs, action, env)
 
+
 class AdaptiveLaplace(Mechanism):
     def __init__(self, args) -> None:
         super().__init__(args)
@@ -37,6 +37,69 @@ class AdaptiveLaplace(Mechanism):
     def privatise_observation(self, obs):
         p_obs = (obs + np.random.laplace(1 / self.scale, size = len(obs))).astype(np.float32)
         return p_obs
+
+
+class L2ProjectionAdaptiveLaplace(Mechanism):
+    def __init__(self, args) -> None:
+        super().__init__(args)
+        self.k = args.k # number of adaptive compositions.
+        self.n = args.n # population size.
+        self.eps = self.epsilon / (2 * np.sqrt(2 * self.k * np.log(1 / self.delta)))
+        self.scale = self.eps / self.sensitivity
+
+    def _projection_simplex(self, v, z=1):
+        """
+        L2 Projection onto the simplex. Code taken from 
+        https://gist.github.com/mblondel/6f3b7aaad90606b98f71 
+        """
+        n_features = v.shape[0]
+        u = np.sort(v)[::-1]
+        cssv = np.cumsum(u) - z
+        ind = np.arange(n_features) + 1
+        cond = u - cssv / ind > 0
+        rho = ind[cond][-1]
+        theta = cssv[cond][-1] / float(rho)
+        return np.maximum(v - theta, 0)
+
+
+    def _project_to_state_space(self, x):
+        """
+        L2 Projection onto the state space from R^k
+        """
+        K = np.shape(x)[0]
+        N = self.n
+        S1 = np.arange(0, 1 + 1/(2*N), 1/N)
+
+        # Get projection onto the simplex 
+        y = self._projection_simplex(x, z=1)
+
+        # Compute nearest point in state space
+        args = np.zeros(K).astype(int)
+        for i in range(K):
+            args[i] = np.argmin(np.abs(S1 - y[i]))
+
+        error = np.zeros(K)
+        for i in range(K):
+            error[i] = S1[args[i]] - y[i]
+
+        min_idx = -1
+        min_val = np.inf
+        for i in range(K):
+            e = np.linalg.norm(list(error)[:i] + list(error)[i+1:], 2)
+            if e < min_val:
+                min_idx = i
+                min_val = e
+        
+        error[min_idx] = -(np.sum(error) - error[min_idx])
+
+        return y + error
+
+    def privatise_observation(self, obs):
+        obs1 = (obs + np.random.laplace(1 / self.scale, size = len(obs))).astype(np.float32)
+        p_obs = self._project_to_state_space(obs1/self.n) * self.n
+        return p_obs
+
+
 
 class AdaptiveTruncatedLaplace(Mechanism):
     def __init__(self, args) -> None:
