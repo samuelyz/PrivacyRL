@@ -1,5 +1,5 @@
 import numpy as np
-import cupy as cp
+# import cupy as cp
 from environments.seir import sSusceptible, sExposed, sInfectious, sRecovered
 
 # NOTE:
@@ -9,6 +9,7 @@ from environments.seir import sSusceptible, sExposed, sInfectious, sRecovered
 
 class Mechanism:
     def __init__(self, args) -> None:
+        self.rng = np.random.default_rng()
         self.epsilon = args.epsilon
         self.delta = args.delta
         self.sensitivity = args.sensitivity
@@ -22,7 +23,8 @@ class Mechanism:
     def privatise_reward(self, reward, obs, action, env):
         # NOTE: env arg. required as generating reward is often a domain specific
         #       function of obs and action.
-        return min(0.0, max(-1.0, self.compute_reward(reward, obs, action, env)))
+        # return min(0.0, max(-1.0, self.compute_reward(reward, obs, action, env)))
+        return self.compute_reward(reward, obs, action, env)
 
 class AdaptiveLaplace(Mechanism):
     def __init__(self, args) -> None:
@@ -75,6 +77,65 @@ class AdaptiveTruncatedLaplace(Mechanism):
                 t_obs[i % len(t_obs)] += 1
         
         return t_obs
+
+
+class L2ProjectionAdaptiveLaplace(Mechanism):
+    def __init__(self, args) -> None:
+        super().__init__(args)
+        self.k = args.k
+        self.n = args.n
+        self.eps = self.epsilon / (2 * np.sqrt(2 * self.k * np.log(1 / self.delta)))
+        self.scale = self.eps / self.sensitivity
+
+
+    def _project_simplex(self, v, z=1):
+        """
+        L2 projection onto the `simplex'. Code taken from
+        https://gist.github.com/mblondel/6f3b7aaad90606b98f71
+        """
+        n_features = v.shape[0]
+        u = np.sort(v)[::-1]
+        cssv = np.cumsum(u) - z
+        ind = np.arange(n_features) + 1
+        cond = u - cssv / ind > 0
+        rho = ind[cond][-1]
+        theta = cssv[cond][-1] / float(rho)
+        return np.maximum(v - theta, 0)
+    
+
+    def _project_to_state_space(self, x):
+        K = np.shape(x)[0]
+        N = self.n
+        S1 = np.arange(0, N+1)
+
+        # x, is unnormalized and \sum_i x_i = z is a primal constraint.
+        # hence z = n.
+        y = self._project_simplex(x, z=self.n).astype(int)
+        args = np.zeros(K).astype(int)
+        for i in range(K):
+            args[i] = np.argmin(np.abs(S1 - y[i]))
+
+        error = np.zeros(K)
+        for i in range(K):
+            error[i] = S1[args[i]] - y[i]
+
+        min_idx = -1
+        min_val = np.inf
+        for i in range(K):
+            e = np.linalg.norm(list(error)[:i] + list(error)[i+1:], 2)
+            if e < min_val:
+                min_idx = i
+                min_val = e
+        
+        error[min_idx] = -(np.sum(error) - error[min_idx])
+        return y + error
+
+
+    def privatise_observation(self, obs):
+        obs1 = self.rng.laplace(loc=obs, scale = 1/self.scale).astype(np.float32)
+        p_obs = self._project_to_state_space(obs1)
+        return p_obs
+
 
 
 class SubSampling_Laplace(Mechanism):

@@ -85,6 +85,25 @@ SEIR_82k = AttrDict({
     "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
 })
 
+SEIR_168k = AttrDict({
+    "name"              : "SEIR",
+    "id"                : 0,
+    "n_actions"         : 8,
+    "g_file"            : "environments/graphs/twitch-168k-6M.npz",
+    "N"                 : 168114,
+    "episode_length"    : 500,
+    "parameters"        : [0.2, 0.3, 0.1, 0.01],
+    "init_infectious"   : 841,
+    "reset_method"      : "normal",
+    "weighting"         : 0.2,
+    "use_gpu"           : True,
+    "use_private"       : False,
+    "mechanism"         : None,
+    "mechanism_args"    : AttrDict({"epsilon":0.0, "delta":0.0, "n":0.0, "k":0.0})
+})
+
+
+
 SEIR_190k = AttrDict({
     "name"              : "SEIR",
     "id"                : 0,

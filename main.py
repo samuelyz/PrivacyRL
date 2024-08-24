@@ -21,6 +21,8 @@ from train import train
 def make_directory(path):
     if not os.path.exists(path):
         os.mkdir(path)
+    else:
+        raise ValueError(f"{path} already exists.")
 
 
 def logging_config(path):
@@ -53,11 +55,12 @@ def run(agent_cfg, env_cfg, run_cfg, device):
     train(agent_cfg, env_cfg, run_cfg)
 
 
-def test_environment(exp_name, device, param_id, nprocesses = 2):
+def test_environment(env_name, device, param_id, mech_name, exp_name, nprocesses = 2):
+
     # Run configuration
     base_run_cfg = AttrDict({
         "experiment": exp_name,
-        "train_steps": 5e5,
+        "train_steps": 2e5,
         "device": device,
         "folder": '/mnt/' + exp_name
     })
@@ -69,7 +72,7 @@ def test_environment(exp_name, device, param_id, nprocesses = 2):
         "batch_size": 128,
         "explore_rate": 0.9999,
         "base_rate": 0.03,
-        "decay": 100000,
+        "decay": 40000,
         "discount": 0.999,
         "target_update":800,
         "buffer_size": 10000
@@ -82,7 +85,7 @@ def test_environment(exp_name, device, param_id, nprocesses = 2):
     for name, obj in inspect.getmembers(env_module):
         if not name.startswith("SEIR"):
             continue
-        if name == exp_name:
+        if name == env_name:
             env_cfg = obj
     
     if not env_cfg:
@@ -95,7 +98,10 @@ def test_environment(exp_name, device, param_id, nprocesses = 2):
 
 
     # Transition params based on command line arg
-    transition_parameters = [[0.2, 0.3, 0.1, 0.01], [0.3, 0.5, 0.143, 0.015]]
+    transition_parameters = [[0.2, 0.3, 0.1, 0.01],
+                             [0.3, 0.5, 0.143, 0.015],
+                             [0.5, 0.1, 0.15, 0.01]
+                            ]
     t_param = transition_parameters[param_id]
 
     env_cfg.parameters = t_param
@@ -109,7 +115,7 @@ def test_environment(exp_name, device, param_id, nprocesses = 2):
     run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(env_cfg), copy.deepcopy(run_cfg), device)]
 
 
-    eps_values = [0.1, 0.5, 1.0, 5.0, 10.0] if env_cfg.N > 1e6 else [0.5, 1.0, 5.0, 10.0]
+    eps_values = [0.1, 0.5, 1.0, 5.0, 10.0] # if env_cfg.N > 1e6 else [0.5, 1.0, 5.0, 10.0]
 
     for eps in eps_values:
         e_cfg = copy.deepcopy(env_cfg)
@@ -118,8 +124,12 @@ def test_environment(exp_name, device, param_id, nprocesses = 2):
         r_cfg.folder = "/mnt/" + r_cfg.experiment
 
         e_cfg.use_private = True
-        e_cfg.mechanism = "adaptive-laplace"
-        e_cfg.mechanism_args = AttrDict({"epsilon":eps, "delta":1e-5, "n":e_cfg.N, "k":r_cfg.train_steps, "sensitivity":2})
+        e_cfg.mechanism = mech_name
+        e_cfg.mechanism_args = AttrDict({"epsilon":eps, 
+                                         "delta":1e-5, 
+                                         "n":e_cfg.N, 
+                                         "k":r_cfg.train_steps, 
+                                         "sensitivity":2})
 
         run_configs += [(copy.deepcopy(base_agent_cfg), copy.deepcopy(e_cfg), copy.deepcopy(r_cfg), device)]
 
@@ -132,8 +142,14 @@ if __name__ == "__main__":
     parser.add_argument("-e", "--environment", help="Choose environment")
     parser.add_argument("-d", "--device", help="Device ID")
     parser.add_argument("-p", "--parameter", help="transition parameter index")
+    parser.add_argument("-m", "--mechanism", help="mechanism name")
+    parser.add_argument("-n", "--name", help="experiment name")
     args = parser.parse_args()
 
     print(f"cuda:{args.device}")
 
-    test_environment(args.environment, f"cuda:{args.device}", int(args.parameter))
+    test_environment(args.environment, 
+                     f"cuda:{args.device}", 
+                     int(args.parameter), 
+                     args.mechanism, 
+                     args.name)

@@ -83,7 +83,8 @@ class SEIR(gym.Env):
     def observation_dimensions(self):
         return 4
 
-    def reset(self):
+    def reset(self, seed=None):
+        super().reset(seed = seed)
         self.state = self.init_state()
         self.t = 0
         obs = self.generate_observation(self.state)
@@ -108,17 +109,21 @@ class SEIR(gym.Env):
         reward = self.generate_reward(state, action)
         return obs, reward
 
+
+    def _final_cost(self, a_cost, e_cost):
+        return -(self.w * a_cost + (1-self.w) * e_cost) # -((self.w * a_cost + (1-self.w) * e_cost) / self.N) * 10
+
     def generate_reward(self, state, action):
         a_cost = np.sum(action == aQuarantine)
         e_cost = (np.sum(state == sExposed) + np.sum(state == sInfectious))
-        return -(self.w * a_cost + (1-self.w) * e_cost) / self.N
+        return self._final_cost(a_cost, e_cost)
 
     # Called from wrappers of this class
     def compute_reward(self, obs, action):
         action = self.decode_action(action)
         a_cost = np.sum(action == aQuarantine)
         e_cost = obs[1] + obs[2]
-        return -(self.w * a_cost + (1-self.w) * e_cost) / self.N
+        return self._final_cost(a_cost, e_cost)
 
 
     def generate_observation(self, state):

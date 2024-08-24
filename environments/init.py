@@ -16,6 +16,8 @@ def init_SEIR(cfg):
             mech = SubSampling_Laplace(cfg.mechanism_args)
         elif cfg.mechanism == "adaptive-laplace":
             mech = AdaptiveLaplace(cfg.mechanism_args)
+        elif cfg.mechanism == "L2":
+            mech = L2ProjectionAdaptiveLaplace(cfg.mechanism_args)
         elif cfg.mechanism == "adaptive-trunc-laplace":
             mech = AdaptiveTruncatedLaplace(cfg.mechanism_args)
         elif cfg.mechanism == "subsampling-gaussian":
@@ -23,6 +25,7 @@ def init_SEIR(cfg):
         else:
             raise Exception(f"Mechanism {cfg.mechanism} unimplemented.")
 
+        # Initialize privacy wrapper
         env = EnvPrivacyWrapper(env, mech)
     
     # torch tensor wrapper
@@ -38,6 +41,8 @@ def init_Balance(cfg):
             mech = SubSampling_Laplace(cfg.mechanism_args)
         elif cfg.mechanism == "subsampling-gaussian":
             mech = SubSampling_Gaussian(cfg.mechanism_args)
+        elif cfg.mechanism == "L2":
+            mech = L2ProjectionAdaptiveLaplace(cfg.mechanism_args)
         else:
             raise Exception(f"Mechanism {cfg.mechanism} unimplemented.")
 
